@@ -11,7 +11,7 @@
   const DIFF = [{ react: 0.8, err: 0.085, turn: 3.5, dmg: 0.55 }, { react: 0.48, err: 0.05, turn: 6, dmg: 0.8 }, { react: 0.24, err: 0.024, turn: 11, dmg: 1 }];
 
   /* ---------------- settings ---------------- */
-  const S = { name: '', sens: 1, raw: 1, fov: 90, vol: 0.7, bright: 1, res: 720, diff: 1, rc: 'dvor', map: 0, cls: 0 };
+  const S = { name: '', sens: 1, raw: 1, fov: 90, vol: 0.7, bright: 1, res: 720, diff: 1, map: 0, cls: 0 };
   try {
     const o = JSON.parse(localStorage.getItem('panelka2') || '{}');
     for (const k in S) if (typeof o[k] === typeof S[k]) S[k] = o[k];
@@ -650,14 +650,14 @@ void main(){
     if (Snd.ctx) Snd.ambient(!!def.indoor);
   }
   function say(msg, sub) { G.msg = msg; G.msgSub = sub || ''; G.msgT = 2.2; }
-  function startMatch(mode) {
+  function startMatch(mode, code, joining) {
     Snd.init(); Snd.setVol(S.vol);
     G.mode = mode; G.state = 'play'; G.ended = false; G.feed.length = 0; G.feedDirty = true; G.evOut.length = 0;
     P.deaths = 0; E.deaths = 0; E.alive = false; G.oppId = null; G.oppSnap.length = 0; G.oppSeen = null; G.oppLastEv = -1;
     G.nextCls = S.cls; G.streak = 0; G.oppStreak = 0;
     if (G.mapIdx !== S.map) loadMap(S.map); else { FX.clear(); Snd.ambient(!!Maps.LIST[S.map].indoor); }
     if (mode === 'bot') { G.epoch = 1; G.oppName = 'BOT'; spawnMe(0); Bot.spawn(); say('ROUND START', 'First to ' + LIMIT); }
-    else { G.epoch = 0; G.oppName = 'ENEMY'; G.rc = mode === 'lan' ? 'lan' : cleanRc(S.rc); Net.start(mode, G.rc); spawnMe(0); }
+    else { G.epoch = 0; G.oppName = 'ENEMY'; G.rc = mode === 'lan' ? 'lan' : (cleanRc(code) || genCode()); G.joining = !!joining; Net.start(mode, G.rc); spawnMe(0); }
     $('menu').style.display = 'none'; $('hud').style.display = 'block'; $('end').style.display = 'none';
     lock();
   }
@@ -805,7 +805,8 @@ void main(){
     let msg = '', sub = '', bar = false;
     if (G.ended) { }
     else if (!P.alive) { msg = 'ELIMINATED'; sub = 'Respawn in ' + Math.max(0, G.respawnT).toFixed(1) + ' · press 1 to 4 to change class'; bar = true; }
-    else if (G.mode !== 'bot' && G.oppId == null) { msg = 'WAITING FOR OPPONENT'; sub = G.mode === 'lan' ? 'Second player: open this same address on the network' : 'Room code ' + G.rc.toUpperCase() + ' · your opponent joins with the same code';
+    else if (G.mode !== 'bot' && G.oppId == null) { msg = 'WAITING FOR OPPONENT'; sub = 'Second player: open this same address on the network';
+      if (G.mode !== 'lan') { msg = (G.joining ? 'JOINING ' : 'ROOM CODE  ') + G.rc.toUpperCase(); sub = G.joining ? 'Looking for the host of this room…' : 'Send this code to your opponent. They type it next to Join.'; }
       if (G.mode === 'p2p' && !Net.connected()) sub = Net.p2pErr && Net.p2pErr !== 'peer-unavailable' ? 'Cannot reach the matchmaking server (' + Net.p2pErr + '), retrying' : 'Connecting…'; }
     else if (G.msgT > 0) { msg = G.msg; sub = G.msgSub; }
     else if (G.killT > 0) { msg = '+1'; }
@@ -921,7 +922,8 @@ void main(){
   }
 
   /* ---------------- menu ---------------- */
-  const cleanRc = v => (String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)) || 'dvor';
+  const cleanRc = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6);
+  const genCode = () => { const A = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; for (let i = 0; i < 6; i++) s += A[(Math.random() * A.length) | 0]; return s; };
   function syncMenu() {
     document.querySelectorAll('#maps .card').forEach(e => e.classList.toggle('on', +e.dataset.i === S.map));
     document.querySelectorAll('#diff button').forEach(e => e.classList.toggle('on', +e.dataset.i === S.diff));
@@ -935,10 +937,10 @@ void main(){
   function syncNet() {
     $('btnLan').style.display = Net.lanOk ? 'block' : 'none';
     const on = Net.roomOk || Net.p2pOk;
-    $('btnRoom').disabled = !on; $('btnRoom').classList.toggle('alt', !Net.p2pOk);
-    $('btnRoom').style.display = (Net.lanOk && !on) ? 'none' : 'block';
-    $('rcField').style.display = on ? 'block' : 'none';
-    $('roomNote').textContent = Net.p2pOk ? 'Send a friend this page. Both type the same room code.' : Net.roomOk ? 'Share this page with a friend, then both join' : (G.roomWait ? 'Connecting to the room…' : 'Needs this page open on claude.ai, signed in');
+    $('online').style.display = (Net.lanOk && !on) ? 'none' : 'block';
+    $('btnRoom').disabled = !on; $('rc').disabled = !on;
+    $('btnJoin').disabled = !on || cleanRc($('rc').value).length < 3;
+    $('roomNote').textContent = on ? 'Gives you a 6 letter code to send your friend' : (G.roomWait ? 'Connecting…' : 'Not available in this view');
   }
   function buildMenu() {
     const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
@@ -957,10 +959,14 @@ void main(){
     const sl = (id, key, f) => $(id).addEventListener('input', e => { S[key] = +e.target.value; saveS(); if (f) f(); syncMenu(); });
     sl('sens', 'sens'); sl('sens2', 'sens'); sl('fov', 'fov'); sl('vol', 'vol', () => Snd.setVol(S.vol)); sl('bright', 'bright');
     $('name').value = S.name; $('name').addEventListener('input', e => { S.name = e.target.value.replace(/[^\w\u0400-\u04FF -]/g, '').slice(0, 12); saveS(); });
-    $('rc').value = S.rc; $('rc').addEventListener('input', e => { S.rc = cleanRc(e.target.value); saveS(); });
+    const online = () => Net.p2pOk ? 'p2p' : Net.roomOk ? 'room' : null;
+    const join = () => { const m = online(), c = cleanRc($('rc').value); if (m && c.length >= 3) startMatch(m, c, true); };
+    $('rc').addEventListener('input', e => { e.target.value = cleanRc(e.target.value).toUpperCase(); syncNet(); });
+    $('rc').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
+    $('btnJoin').onclick = join;
     $('btnBot').onclick = () => startMatch('bot');
     $('btnLan').onclick = () => { if (Net.lanOk) startMatch('lan'); };
-    $('btnRoom').onclick = () => { if (Net.p2pOk) startMatch('p2p'); else if (Net.roomOk) startMatch('room'); };
+    $('btnRoom').onclick = () => { const m = online(); if (m) startMatch(m, genCode(), false); };
     $('btnResume').onclick = () => lock();
     $('btnQuit').onclick = () => quit();
     canvas.addEventListener('click', () => { if (G.state === 'play' && !G.locked) lock(); });

@@ -78,6 +78,11 @@ h2{font-size:12px;letter-spacing:.22em;color:var(--dim);margin:0 0 9px;font-weig
 .field input[type=text]{width:100%;font:inherit;font-size:16px;color:var(--txt);background:var(--panel);border:1px solid var(--line);padding:8px 10px;letter-spacing:.06em;text-transform:uppercase;user-select:text;-webkit-user-select:text}
 .field input[type=range]{width:100%;accent-color:var(--amber)}
 .field .v{float:right;color:var(--amber);font-size:12px}
+.join{display:flex;gap:8px;margin-bottom:16px}
+.join input{flex:1;min-width:0;font:inherit;font-size:20px;font-weight:bold;letter-spacing:.3em;text-align:center;color:var(--amber);background:var(--panel);border:1px solid var(--line);padding:8px 6px;text-transform:uppercase;user-select:text;-webkit-user-select:text}
+.join input::placeholder{color:#5c5a52;letter-spacing:.12em;font-size:14px}
+.join input:focus{outline:0;border-color:var(--amber)}
+.join .btn{width:auto;margin:0;text-align:center}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;font:inherit;font-size:12px;letter-spacing:.1em;padding:7px 4px;background:var(--panel);color:var(--dim);border:1px solid var(--line);cursor:pointer;text-transform:uppercase}
 .seg button.on{color:var(--amber);border-color:var(--amber)}
@@ -132,8 +137,11 @@ claude-header{display:block;margin-bottom:10px}
     <div class="field"><label for="name">Callsign</label><input id="name" type="text" maxlength="12" placeholder="PLAYER" autocomplete="off" spellcheck="false"></div>
     <button class="btn" id="btnBot">Play vs bot<small>Offline practice against an AI opponent</small></button>
     <button class="btn" id="btnLan" style="display:none">Play LAN 1v1<small>Second player opens this same address</small></button>
-    <button class="btn alt" id="btnRoom" disabled>Play online 1v1<small id="roomNote">Connecting to the room…</small></button>
-    <div class="field" id="rcField"><label for="rc">Room code, both players type the same one</label><input id="rc" type="text" maxlength="10" autocomplete="off" spellcheck="false"></div>
+    <div id="online">
+      <h2 style="margin:8px 0 8px">Online 1v1</h2>
+      <button class="btn" id="btnRoom" disabled>Create a room<small id="roomNote">Gives you a 6 letter code to send your friend</small></button>
+      <div class="join"><input id="rc" type="text" maxlength="6" placeholder="ENTER CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code to join"><button class="btn" id="btnJoin" disabled>Join</button></div>
+    </div>
     <div class="field"><label>Bot difficulty</label><div class="seg" id="diff"><button data-i="0">Easy</button><button data-i="1">Normal</button><button data-i="2">Hard</button></div></div>
     <div class="keys">
       <b>WASD</b> move <b>SHIFT</b> sprint <b>SPACE</b> jump<br>
@@ -151,7 +159,7 @@ claude-header{display:block;margin-bottom:10px}
     <div class="grid" id="classes"></div>
     <h2>Settings</h2>
     <div class="field"><label for="sens">Mouse sensitivity <span class="v" id="sensV"></span></label><input id="sens" type="range" min="0.2" max="10" step="0.05"></div>
-    <div class="field"><label>Mouse input</label><div class="seg" id="raw"><button data-i="1">Raw</button><button data-i="0">System, uses your pointer speed</button></div></div>
+    <div class="field"><label>Mouse input</label><div class="seg" id="raw"><button data-i="1">Raw</button><button data-i="0">System speed</button></div></div>
     <div class="field"><label for="fov">Field of view <span class="v" id="fovV"></span></label><input id="fov" type="range" min="70" max="110" step="1"></div>
     <div class="field"><label for="bright">Brightness <span class="v" id="brightV"></span></label><input id="bright" type="range" min="0.6" max="1.6" step="0.05"></div>
     <div class="field"><label for="vol">Volume <span class="v" id="volV"></span></label><input id="vol" type="range" min="0" max="1" step="0.05"></div>
