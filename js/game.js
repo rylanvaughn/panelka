@@ -11,12 +11,14 @@
   const DIFF = [{ react: 0.8, err: 0.085, turn: 3.5, dmg: 0.55 }, { react: 0.48, err: 0.05, turn: 6, dmg: 0.8 }, { react: 0.24, err: 0.024, turn: 11, dmg: 1 }];
 
   /* ---------------- settings ---------------- */
-  const S = { name: '', sens: 1, raw: 1, fov: 90, vol: 0.7, bright: 1, res: 720, diff: 1, map: 0, cls: 0 };
+  const S = { name: '', sens: 1, raw: 1, fov: 110, fovMax: 0, vol: 0.7, bright: 1, res: 720, diff: 1, map: 0, cls: 0 };
   try {
     const o = JSON.parse(localStorage.getItem('panelka2') || '{}');
     for (const k in S) if (typeof o[k] === typeof S[k]) S[k] = o[k];
   } catch (e) {}
-  S.sens = clamp(+S.sens || 1, 0.2, 10); S.raw = S.raw ? 1 : 0; S.fov = clamp(+S.fov || 90, 70, 110); S.vol = clamp(+S.vol, 0, 1); S.bright = clamp(+S.bright || 1, 0.6, 1.6);
+  S.sens = clamp(+S.sens || 1, 0.2, 10); S.raw = S.raw ? 1 : 0; S.fov = clamp(+S.fov || 110, 70, 110);
+  // everyone starts on the widest view once, including players with an older saved setting; the slider still lowers it after that
+  if (!S.fovMax) { S.fov = 110; S.fovMax = 1; try { localStorage.setItem('panelka2', JSON.stringify(S)); } catch (e) {} } S.vol = clamp(+S.vol, 0, 1); S.bright = clamp(+S.bright || 1, 0.6, 1.6);
   S.diff = clamp(S.diff | 0, 0, 2); S.map = clamp(S.map | 0, 0, 3); S.cls = clamp(S.cls | 0, 0, 3);
   if ([0, 480, 720, 1080].indexOf(S.res) < 0) S.res = 720;
   const saveS = () => { try { localStorage.setItem('panelka2', JSON.stringify(S)); } catch (e) {} };
@@ -28,7 +30,7 @@
     kills: 0, botO: null,
     evOut: [], evId: 1, sendT: 0, feed: [],
     bobT: 0, landK: 0, sprK: 0, slideK: 0, deadK: 0, hurt: 0, shake: 0, hmT: 0, killT: 0, dmgT: 0, dmgA: 0,
-    swx: 0, swy: 0, mdx: 0, mdy: 0, flashT: 0, flash1: 0, hipFov: 90, msgT: 0, msg: '', streak: 0, streakT: 0
+    swx: 0, swy: 0, mdx: 0, mdy: 0, flashT: 0, flash1: 0, hipFov: 110, msgT: 0, msg: '', streak: 0, streakT: 0
   };
 
   /* ---------------- shaders ---------------- */
