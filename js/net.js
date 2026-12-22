@@ -69,53 +69,69 @@ const Net = (() => {
     },
     roomPeers: new Map(), myIdRoom: null,
 
-    start(kind, rc) {
+    start(kind, rc, joining) {
       this.kind = kind; this.active = true;
       if (kind === 'room') { this.peers = this.roomPeers; this.myId = this.myIdRoom; }
       else { this.peers = new Map(); }
-      if (kind === 'p2p') { this.p2pCode = rc; this.openP2P(); }
+      if (kind === 'p2p') { this.p2pCode = rc; this.p2pJoin = !!joining; this.p2pLinked = false; this.p2pErr = ''; this.openP2P(); }
     },
 
     /* ---- p2p: first player in claims the room id and hosts, the second connects to it ---- */
     openP2P() {
       if (this.kind !== 'p2p' || !this.active) return;
-      this.closeP2P(); this.p2pUp = false; this.p2pErr = '';
-      const id = 'panelka-v1-' + this.p2pCode, gen = this.p2pGen = (this.p2pGen || 0) + 1, live = () => this.kind === 'p2p' && this.p2pGen === gen;
+      this.closeP2P(); this.p2pUp = false;
+      const id = 'panelka-v2-' + this.p2pCode, gen = this.p2pGen = (this.p2pGen || 0) + 1, live = () => this.kind === 'p2p' && this.p2pGen === gen;
       const q = new URLSearchParams(location.search).get('broker');           // only for local testing
-      const opts = q ? { host: q.split(':')[0], port: +q.split(':')[1], path: '/', secure: false, debug: 0 } : { debug: 0 };
+      const opts = q ? { host: q.split(':')[0], port: +q.split(':')[1], path: '/', secure: false, debug: 0 } : { debug: 0, config: { iceServers: [
+        { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun2.l.google.com:19302'] },
+        { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' }], sdpSemantics: 'unified-plan' } };
       const retry = (ms) => { clearTimeout(this.p2pTimer); this.p2pTimer = setTimeout(() => { if (live()) this.openP2P(); }, ms); };
       // guest side: one link to the host, who relays everyone else's state
       const bindGuest = (conn) => {
-        this.conn = conn;
-        conn.on('open', () => { if (live()) this.p2pErr = ''; });
+        this.conn = conn; let opened = false, hello = false;
+        // a link that never opens means something on the network is blocking a direct connection
+        const slow = setTimeout(() => { if (live() && this.conn === conn && !opened) { this.p2pErr = 'blocked'; try { conn.close(); } catch (e) {} retry(600); } }, 12000);
+        conn.on('open', () => { opened = true; if (live()) this.p2pErr = ''; });
         conn.on('data', d => {
           if (!live() || !d || typeof d !== 'object') return;
-          if (d.hello != null) this.myId = String(d.hello);
-          else if (d.full) { this.p2pErr = 'room-full'; }
+          if (d.hello != null) { hello = true; this.p2pLinked = true; this.myId = String(d.hello); this.p2pErr = ''; }
+          else if (d.full) { hello = true; this.p2pErr = 'room-full'; }
           else if (d.bye != null) this.peers.delete(String(d.bye));
           else if (d.id != null && d.s && typeof d.s === 'object') this.peers.set(String(d.id), { s: d.s, t: performance.now() });
         });
-        conn.on('close', () => { if (!live()) return; this.peers.clear(); if (this.conn === conn) this.conn = null; if (this.p2pErr !== 'room-full') retry(800); });
+        conn.on('close', () => {
+          clearTimeout(slow); if (!live()) return; this.peers.clear(); if (this.conn === conn) this.conn = null;
+          if (opened && !hello) this.p2pErr = 'old-host';
+          if (this.p2pErr !== 'room-full') retry(1200);
+        });
         conn.on('error', () => {});
       };
+      const asGuest = () => {
+        const guest = new Peer(opts); this.peer = guest;
+        guest.on('open', () => { if (!live() || this.peer !== guest) return; this.myId = null; this.p2pUp = true; bindGuest(guest.connect(id, { reliable: false, serialization: 'json' })); this.changed(); });
+        guest.on('disconnected', () => { if (live() && this.peer === guest) { this.p2pUp = false; try { guest.reconnect(); } catch (er) { retry(1500); } } });
+        guest.on('error', e2 => { if (!live() || this.peer !== guest) return; this.p2pErr = e2.type === 'peer-unavailable' ? 'no-room' : (e2.type || 'error'); retry(e2.type === 'peer-unavailable' ? 1500 : 2500); });
+      };
+      // someone who typed a code only ever joins; they may take over as host later if the host drops mid match
+      if (this.p2pJoin && !this.p2pLinked) { try { asGuest(); } catch (e) { this.p2pErr = 'unsupported'; } return; }
       let host;
       try { host = new Peer(id, opts); } catch (e) { this.p2pErr = 'unsupported'; return; }
       this.peer = host;
-      host.on('open', () => { if (!live()) return; this.myId = '1'; this.p2pUp = true; this.changed(); });
+      host.on('open', () => { if (!live()) return; this.myId = '1'; this.p2pUp = true; this.p2pLinked = true; this.changed(); });
       // host side: up to three guests, each given the next id; every state is forwarded to the other guests
       host.on('connection', c => {
         if (!live()) return;
         if (this.conns.size >= 3) { c.on('open', () => { try { c.send({ full: 1 }); } catch (e) {} setTimeout(() => { try { c.close(); } catch (e) {} }, 300); }); return; }
-        const id = String(this.nextGuest = (this.nextGuest || 1) + 1); this.conns.set(id, c);
-        c.on('open', () => { try { c.send({ hello: id }); } catch (e) {} });
+        const id2 = String(this.nextGuest = (this.nextGuest || 1) + 1); this.conns.set(id2, c);
+        c.on('open', () => { try { c.send({ hello: id2 }); } catch (e) {} });
         c.on('data', d => {
           if (!live() || !d || typeof d !== 'object') return;
-          this.peers.set(id, { s: d, t: performance.now() });
-          for (const [oid, oc] of this.conns) if (oid !== id && oc.open) { try { oc.send({ id, s: d }); } catch (e) {} }
+          this.peers.set(id2, { s: d, t: performance.now() });
+          for (const [oid, oc] of this.conns) if (oid !== id2 && oc.open) { try { oc.send({ id: id2, s: d }); } catch (e) {} }
         });
         c.on('close', () => {
-          if (!live() || this.conns.get(id) !== c) return; this.conns.delete(id); this.peers.delete(id);
-          for (const oc of this.conns.values()) if (oc.open) { try { oc.send({ bye: id }); } catch (e) {} }
+          if (!live() || this.conns.get(id2) !== c) return; this.conns.delete(id2); this.peers.delete(id2);
+          for (const oc of this.conns.values()) if (oc.open) { try { oc.send({ bye: id2 }); } catch (e) {} }
         });
         c.on('error', () => {});
       });
@@ -124,11 +140,7 @@ const Net = (() => {
         if (!live() || this.peer !== host) return;
         if (e.type !== 'unavailable-id') { this.p2pErr = e.type || 'error'; if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'socket-closed') retry(2500); return; }
         // the code is taken, so someone is hosting: join them
-        const guest = new Peer(opts); this.peer = guest;
-        try { host.destroy(); } catch (er) {}
-        guest.on('open', () => { if (!live()) return; this.myId = null; this.p2pUp = true; bindGuest(guest.connect(id, { reliable: false, serialization: 'json' })); this.changed(); });
-        guest.on('disconnected', () => { if (live() && this.peer === guest) { this.p2pUp = false; try { guest.reconnect(); } catch (er) { retry(1500); } } });
-        guest.on('error', e2 => { if (!live() || this.peer !== guest) return; this.p2pErr = e2.type || 'error'; retry(e2.type === 'peer-unavailable' ? 1200 : 2500); });
+        try { asGuest(); host.destroy(); } catch (er) {}
       });
     },
     closeP2P() {

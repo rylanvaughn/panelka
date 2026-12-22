@@ -150,7 +150,7 @@ claude-header{display:block;margin-bottom:10px}
       <b>C</b> or <b>SPACE</b> mid slide to cancel it<br>
       <b>LMB</b> fire <b>RMB</b> aim <b>R</b> reload<br>
       <b>1</b> gun <b>2</b> karambit <b>Q</b> swap <b>ESC</b> pause<br>
-      <b>[</b> <b>]</b> sensitivity down and up while playing
+      <b>[</b> <b>]</b> sensitivity down and up while playing<br><span id="build"></span>
     </div>
   </div>
   <div class="col c2">
@@ -184,12 +184,26 @@ claude-header{display:block;margin-bottom:10px}
 <div id="end" class="ov"><div class="box"><h1 id="endT">VICTORY</h1><p id="endS"></p><p id="endN" class="note" style="margin-top:10px"></p></div></div>
 <div id="load">ЗАГРУЗКА…</div>
 
-<script src="three.min.js?v=1797978613"></script>
-<script src="js/assets.js?v=1797978613"></script>
-<script src="js/models.js?v=1797978613"></script>
-<script src="js/maps.js?v=1797978613"></script>
-<script src="peerjs.min.js?v=1797978613"></script>
-<script src="js/net.js?v=1797978613"></script>
-<script src="js/game.js?v=1797978613"></script>
+<script>
+// The hosted copy checks for a newer build on load and whenever you come back to the tab, and reloads itself if there is one.
+window.PANELKA_BUILD = 1797979043;
+(function () {
+  if (!window.PANELKA_BUILD) return;
+  function check() {
+    fetch('version.json?cb=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+      var playing = window.GF && GF.G.state === 'play';
+      if (v && v.build > window.PANELKA_BUILD && !playing) location.replace(location.pathname + '?b=' + v.build);
+    }).catch(function () {});
+  }
+  check(); document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); }); setInterval(check, 45000);
+})();
+</script>
+<script src="three.min.js?v=1797979043"></script>
+<script src="js/assets.js?v=1797979043"></script>
+<script src="js/models.js?v=1797979043"></script>
+<script src="js/maps.js?v=1797979043"></script>
+<script src="peerjs.min.js?v=1797979043"></script>
+<script src="js/net.js?v=1797979043"></script>
+<script src="js/game.js?v=1797979043"></script>
 </body>
 </html>

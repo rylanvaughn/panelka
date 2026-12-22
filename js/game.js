@@ -701,7 +701,7 @@ void main(){
     G.nextCls = S.cls; G.streak = 0;
     if (G.mapIdx !== S.map) loadMap(S.map); else { FX.clear(); Snd.ambient(!!Maps.LIST[S.map].indoor); }
     if (mode === 'bot') { const b = mkEnemy('bot'); b.bot = true; b.name = 'BOT'; E = b.e; G.botO = b; G.epoch = 1; spawnMe(startSpawn(0)); Bot.spawn(); say('ROUND START', 'First to ' + LIMIT + ' kills'); }
-    else { G.epoch = 0; G.rc = mode === 'lan' ? 'lan' : (cleanRc(code) || genCode()); G.joining = !!joining; Net.start(mode, G.rc); spawnMe(startSpawn(0)); }
+    else { G.epoch = 0; G.rc = mode === 'lan' ? 'lan' : (cleanRc(code) || genCode()); G.joining = !!joining; Net.start(mode, G.rc, G.joining); spawnMe(startSpawn(0)); }
     $('menu').style.display = 'none'; $('hud').style.display = 'block'; $('end').style.display = 'none';
     lock();
   }
@@ -855,8 +855,15 @@ void main(){
     else if (!P.alive) { msg = 'ELIMINATED'; sub = 'Respawn in ' + Math.max(0, G.respawnT).toFixed(1) + ' · press 1 to 4 to change class'; bar = true; }
     else if (G.mode !== 'bot' && ENE.length === 0) { msg = 'WAITING FOR PLAYERS'; sub = 'Second player: open this same address on the network';
       if (G.mode !== 'lan') { msg = (G.joining ? 'JOINING ' : 'ROOM CODE  ') + G.rc.toUpperCase(); sub = G.joining ? 'Looking for the host of this room…' : 'Send this code to your friends. They type it next to Join.'; }
-      if (G.mode === 'p2p' && Net.p2pErr === 'room-full') sub = 'That room is full, four players max';
-      else if (G.mode === 'p2p' && !Net.connected()) sub = Net.p2pErr && Net.p2pErr !== 'peer-unavailable' ? 'Cannot reach the matchmaking server (' + Net.p2pErr + '), retrying' : 'Connecting…'; }
+      if (G.mode === 'p2p') {
+        const er = Net.p2pErr;
+        if (er === 'room-full') sub = 'That room is full, four players max';
+        else if (er === 'no-room') sub = 'No room with that code is open right now. Check the code with the host.';
+        else if (er === 'old-host') sub = 'The host is on an old version. Host: refresh the page, then create a new room.';
+        else if (er === 'blocked') sub = 'Cannot open a direct connection to the host. A firewall or network is blocking it.';
+        else if (!Net.connected()) sub = er ? 'Cannot reach the matchmaking server (' + er + '), retrying' : 'Connecting…';
+      }
+    }
     else if (G.msgT > 0) { msg = G.msg; sub = G.msgSub; }
     else if (G.killT > 0) { msg = '+1'; }
     setT(H.msg, msg); setT(H.sub, sub);
@@ -1022,6 +1029,7 @@ void main(){
     for (const k of ['hpv', 'wname', 'amv', 'amr', 'srow', 'sl0', 'sl1', 'xh', 'hm', 'dmg', 'feed', 'msg', 'sub', 'net']) H[k] = $(k);
     H.bar = $('classbar');
     G.roomWait = !!(window.claude && window.claude.use); setTimeout(() => { G.roomWait = false; syncNet(); }, 12000);
+    $('build').textContent = window.PANELKA_BUILD ? 'Build ' + String(window.PANELKA_BUILD).slice(-5) + ' · everyone in a room needs the same build' : '';
     Net.onChange = syncNet; Net.init(); syncNet(); syncMenu();
   }
 
