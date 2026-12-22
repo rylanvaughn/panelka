@@ -939,7 +939,7 @@ void main(){
     const on = Net.roomOk || Net.p2pOk;
     $('online').style.display = (Net.lanOk && !on) ? 'none' : 'block';
     $('btnRoom').disabled = !on; $('rc').disabled = !on;
-    $('btnJoin').disabled = !on || cleanRc($('rc').value).length < 3;
+    $('btnJoin').disabled = !on;
     $('roomNote').textContent = on ? 'Gives you a 6 letter code to send your friend' : (G.roomWait ? 'Connecting…' : 'Not available in this view');
   }
   function buildMenu() {
@@ -960,7 +960,7 @@ void main(){
     sl('sens', 'sens'); sl('sens2', 'sens'); sl('fov', 'fov'); sl('vol', 'vol', () => Snd.setVol(S.vol)); sl('bright', 'bright');
     $('name').value = S.name; $('name').addEventListener('input', e => { S.name = e.target.value.replace(/[^\w\u0400-\u04FF -]/g, '').slice(0, 12); saveS(); });
     const online = () => Net.p2pOk ? 'p2p' : Net.roomOk ? 'room' : null;
-    const join = () => { const m = online(), c = cleanRc($('rc').value); if (m && c.length >= 3) startMatch(m, c, true); };
+    const join = () => { const m = online(), c = cleanRc($('rc').value); if (!m) return; if (c.length < 3) { $('rc').value = ''; $('rc').placeholder = 'TYPE THE CODE'; $('rc').focus(); return; } startMatch(m, c, true); };
     $('rc').addEventListener('input', e => { e.target.value = cleanRc(e.target.value).toUpperCase(); syncNet(); });
     $('rc').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
     $('btnJoin').onclick = join;
