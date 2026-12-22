@@ -316,9 +316,9 @@ const Assets = (() => {
     // body hit is a dull thud, a headshot is a short crunch
     hit(head) {
       if (head) {
-        this.noise(0.035, 'highpass', 2600, 2000, 0.7, 0.55); this.noise(0.11, 'bandpass', 1500, 380, 1.2, 0.85);
-        this.noise(0.06, 'bandpass', 900, 480, 3, 0.6, 0, 0.03); this.tone(170, 55, 0.11, 'triangle', 0.7); this.tone(2100, 900, 0.05, 'square', 0.07);
-      } else { this.noise(0.07, 'lowpass', 650, 180, 0.8, 0.6); this.tone(150, 70, 0.08, 'sine', 0.75); }
+        this.noise(0.035, 'highpass', 2600, 2000, 0.7, 1.0); this.noise(0.11, 'bandpass', 1500, 380, 1.2, 1.6);
+        this.noise(0.06, 'bandpass', 900, 480, 3, 1.1, 0, 0.03); this.tone(170, 55, 0.11, 'triangle', 1.3); this.tone(2100, 900, 0.05, 'square', 0.14);
+      } else { this.noise(0.08, 'lowpass', 700, 180, 0.8, 1.3); this.tone(150, 68, 0.09, 'sine', 1.5); }
     },
     streak(n) { const b = 392 + Math.min(n, 7) * 44; [1, 1.26, 1.5, 2].forEach((m, i) => this.tone(b * m, b * m, 0.13, 'square', 0.11, 0, 0.12 + i * 0.075)); },
     kill() { this.tone(660, 660, 0.09, 'square', 0.14); this.tone(990, 990, 0.16, 'square', 0.14, 0, 0.09); },
