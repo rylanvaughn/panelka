@@ -11,12 +11,12 @@
   const DIFF = [{ react: 0.8, err: 0.085, turn: 3.5, dmg: 0.55 }, { react: 0.48, err: 0.05, turn: 6, dmg: 0.8 }, { react: 0.24, err: 0.024, turn: 11, dmg: 1 }];
 
   /* ---------------- settings ---------------- */
-  const S = { name: '', sens: 1, fov: 90, vol: 0.7, bright: 1, res: 720, diff: 1, rc: 'dvor', map: 0, cls: 0 };
+  const S = { name: '', sens: 1, raw: 1, fov: 90, vol: 0.7, bright: 1, res: 720, diff: 1, rc: 'dvor', map: 0, cls: 0 };
   try {
     const o = JSON.parse(localStorage.getItem('panelka2') || '{}');
     for (const k in S) if (typeof o[k] === typeof S[k]) S[k] = o[k];
   } catch (e) {}
-  S.sens = clamp(+S.sens || 1, 0.2, 3); S.fov = clamp(+S.fov || 90, 70, 110); S.vol = clamp(+S.vol, 0, 1); S.bright = clamp(+S.bright || 1, 0.6, 1.6);
+  S.sens = clamp(+S.sens || 1, 0.2, 10); S.raw = S.raw ? 1 : 0; S.fov = clamp(+S.fov || 90, 70, 110); S.vol = clamp(+S.vol, 0, 1); S.bright = clamp(+S.bright || 1, 0.6, 1.6);
   S.diff = clamp(S.diff | 0, 0, 2); S.map = clamp(S.map | 0, 0, 3); S.cls = clamp(S.cls | 0, 0, 3);
   if ([0, 480, 720, 1080].indexOf(S.res) < 0) S.res = 720;
   const saveS = () => { try { localStorage.setItem('panelka2', JSON.stringify(S)); } catch (e) {} };
@@ -827,7 +827,8 @@ void main(){
     if (G.test) { onLock(); return; }
     const fail = () => { if (!G.everLocked) { G.lockFails = (G.lockFails || 0) + 1; if (G.lockFails >= 2) G.noLock = true; } onLock(); };
     try {
-      const p = canvas.requestPointerLock({ unadjustedMovement: true });
+      // raw input ignores the system pointer speed; the System setting keeps it, which suits trackpads and slow mice
+      const p = S.raw ? canvas.requestPointerLock({ unadjustedMovement: true }) : canvas.requestPointerLock();
       if (p && p.catch) p.catch(() => { try { const q = canvas.requestPointerLock(); if (q && q.catch) q.catch(fail); } catch (e) { fail(); } });
     } catch (e) { try { canvas.requestPointerLock(); } catch (e2) { fail(); } }
   }
@@ -847,6 +848,10 @@ void main(){
     if (e.code === 'Escape' || e.code === 'KeyP') { if (G.locked) { G.wantLock = false; try { if (document.pointerLockElement) document.exitPointerLock(); } catch (er) {} onLock(); } return; }
     if (e.repeat || !G.locked) return;
     keys[e.code] = true;
+    if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+      S.sens = clamp(Math.round(S.sens * (e.code === 'BracketRight' ? 1.12 : 1 / 1.12) * 100) / 100, 0.2, 10); saveS(); syncMenu();
+      say('SENSITIVITY ' + S.sens.toFixed(2), '[ lower · ] higher'); G.msgT = 1.1; return;
+    }
     if (e.code === 'KeyC') I.crouchPressed = true;
     else if (e.code === 'KeyR') I.reload = true;
     else if (e.code === 'KeyQ') switchSlot(1 - P.slot);
@@ -921,6 +926,7 @@ void main(){
     document.querySelectorAll('#maps .card').forEach(e => e.classList.toggle('on', +e.dataset.i === S.map));
     document.querySelectorAll('#diff button').forEach(e => e.classList.toggle('on', +e.dataset.i === S.diff));
     document.querySelectorAll('#res button').forEach(e => e.classList.toggle('on', +e.dataset.i === S.res));
+    document.querySelectorAll('#raw button, #raw2 button').forEach(e => e.classList.toggle('on', +e.dataset.i === S.raw));
     $('sens').value = $('sens2').value = S.sens; $('sensV').textContent = $('sens2V').textContent = S.sens.toFixed(2);
     $('bright').value = S.bright; $('brightV').textContent = Math.round(S.bright * 100) + '%'; postMat.uniforms.expo.value = 1.6 * S.bright;
     $('fov').value = S.fov; $('fovV').textContent = S.fov + '°'; $('vol').value = S.vol; $('volV').textContent = Math.round(S.vol * 100) + '%';
@@ -947,6 +953,7 @@ void main(){
     document.querySelectorAll('#pcls button').forEach(b => b.onclick = () => pickClass(+b.dataset.i));
     document.querySelectorAll('#diff button').forEach(b => b.onclick = () => { S.diff = +b.dataset.i; saveS(); syncMenu(); });
     document.querySelectorAll('#res button').forEach(b => b.onclick = () => { S.res = +b.dataset.i; saveS(); resize(); syncMenu(); });
+    document.querySelectorAll('#raw button, #raw2 button').forEach(b => b.onclick = () => { S.raw = +b.dataset.i; saveS(); syncMenu(); });
     const sl = (id, key, f) => $(id).addEventListener('input', e => { S[key] = +e.target.value; saveS(); if (f) f(); syncMenu(); });
     sl('sens', 'sens'); sl('sens2', 'sens'); sl('fov', 'fov'); sl('vol', 'vol', () => Snd.setVol(S.vol)); sl('bright', 'bright');
     $('name').value = S.name; $('name').addEventListener('input', e => { S.name = e.target.value.replace(/[^\w\u0400-\u04FF -]/g, '').slice(0, 12); saveS(); });

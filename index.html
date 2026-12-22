@@ -140,7 +140,8 @@ claude-header{display:block;margin-bottom:10px}
       <b>C</b> crouch, tap while sprinting to slide<br>
       <b>C</b> or <b>SPACE</b> mid slide to cancel it<br>
       <b>LMB</b> fire <b>RMB</b> aim <b>R</b> reload<br>
-      <b>1</b> gun <b>2</b> karambit <b>Q</b> swap <b>ESC</b> pause
+      <b>1</b> gun <b>2</b> karambit <b>Q</b> swap <b>ESC</b> pause<br>
+      <b>[</b> <b>]</b> sensitivity down and up while playing
     </div>
   </div>
   <div class="col c2">
@@ -149,7 +150,8 @@ claude-header{display:block;margin-bottom:10px}
     <h2>Class</h2>
     <div class="grid" id="classes"></div>
     <h2>Settings</h2>
-    <div class="field"><label for="sens">Mouse sensitivity <span class="v" id="sensV"></span></label><input id="sens" type="range" min="0.2" max="3" step="0.05"></div>
+    <div class="field"><label for="sens">Mouse sensitivity <span class="v" id="sensV"></span></label><input id="sens" type="range" min="0.2" max="10" step="0.05"></div>
+    <div class="field"><label>Mouse input</label><div class="seg" id="raw"><button data-i="1">Raw</button><button data-i="0">System, uses your pointer speed</button></div></div>
     <div class="field"><label for="fov">Field of view <span class="v" id="fovV"></span></label><input id="fov" type="range" min="70" max="110" step="1"></div>
     <div class="field"><label for="bright">Brightness <span class="v" id="brightV"></span></label><input id="bright" type="range" min="0.6" max="1.6" step="0.05"></div>
     <div class="field"><label for="vol">Volume <span class="v" id="volV"></span></label><input id="vol" type="range" min="0" max="1" step="0.05"></div>
@@ -164,7 +166,8 @@ claude-header{display:block;margin-bottom:10px}
     <button class="btn" id="btnResume">Resume</button>
     <h2 style="margin-top:8px">Class for next spawn</h2>
     <div class="seg" id="pcls" style="margin-bottom:16px"><button data-i="0">AK</button><button data-i="1">Uzi</button><button data-i="2">Kar98k</button><button data-i="3">M4</button></div>
-    <div class="field"><label for="sens2">Mouse sensitivity <span class="v" id="sens2V"></span></label><input id="sens2" type="range" min="0.2" max="3" step="0.05"></div>
+    <div class="field"><label for="sens2">Mouse sensitivity <span class="v" id="sens2V"></span></label><input id="sens2" type="range" min="0.2" max="10" step="0.05"></div>
+    <div class="seg" id="raw2" style="margin-bottom:16px"><button data-i="1">Raw mouse</button><button data-i="0">System mouse</button></div>
     <button class="btn alt" id="btnQuit">Quit to menu</button>
   </div>
 </div>
