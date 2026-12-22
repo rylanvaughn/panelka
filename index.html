@@ -32,6 +32,9 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--txt);
 #feed div{background:rgba(0,0,0,.45);padding:1px 8px;margin-bottom:3px;display:inline-block;clear:both;float:right;border-right:2px solid var(--amber)}
 #msg{position:absolute;top:30%;left:0;right:0;text-align:center;font-size:26px;font-weight:bold;color:var(--amber);text-shadow:0 0 8px rgba(255,120,0,.6),0 2px 0 #000}
 #sub{position:absolute;top:calc(30% + 38px);left:0;right:0;text-align:center;font-size:15px;color:var(--txt);text-shadow:0 1px 0 #000}
+#streak{position:absolute;top:calc(50% + 62px);left:0;right:0;text-align:center;font-size:36px;font-weight:bold;letter-spacing:.16em;color:#fff;text-shadow:0 0 12px rgba(255,90,0,.95),0 0 3px rgba(255,160,0,.9),0 2px 0 #000;opacity:0;transition:opacity .35s}
+#streak.pop{animation:streakpop .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes streakpop{0%{transform:scale(2.1)}100%{transform:scale(1)}}
 #classbar{position:absolute;top:calc(30% + 70px);left:0;right:0;text-align:center;display:none}
 #classbar span{display:inline-block;margin:0 5px;padding:7px 12px;background:rgba(0,0,0,.6);border:1px solid var(--line);font-size:14px;color:var(--dim)}
 #classbar span b{color:var(--txt);margin-right:6px}
@@ -113,6 +116,7 @@ claude-header{display:block;margin-bottom:10px}
   <div id="feed"></div>
   <div id="msg"></div>
   <div id="sub"></div>
+  <div id="streak"></div>
   <div id="classbar"><span data-i="0"><b>1</b>AK</span><span data-i="1"><b>2</b>UZI</span><span data-i="2"><b>3</b>KAR98K</span><span data-i="3"><b>4</b>M4 SHOTGUN</span></div>
   <div id="hp" class="hl mono"><small>HEALTH</small><span id="hpv">100</span></div>
   <div id="slots"><span id="sl0">1 AK</span> · <span id="sl1">2 KARAMBIT</span></div>

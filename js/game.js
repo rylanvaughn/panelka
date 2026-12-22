@@ -28,7 +28,7 @@
     oppId: null, oppSnap: [], oppLastEv: -1, oppSeen: null, oppName: 'ENEMY',
     evOut: [], evId: 1, sendT: 0, feed: [],
     bobT: 0, landK: 0, sprK: 0, slideK: 0, deadK: 0, hurt: 0, shake: 0, hmT: 0, killT: 0, dmgT: 0, dmgA: 0,
-    swx: 0, swy: 0, mdx: 0, mdy: 0, flashT: 0, flash1: 0, hipFov: 90, msgT: 0, msg: ''
+    swx: 0, swy: 0, mdx: 0, mdy: 0, flashT: 0, flash1: 0, hipFov: 90, msgT: 0, msg: '', streak: 0, oppStreak: 0, streakT: 0
   };
 
   /* ---------------- shaders ---------------- */
@@ -453,7 +453,17 @@ void main(){
 
   /* ---------------- damage, death, respawn ---------------- */
   function feed(txt) { G.feed.push({ txt, t: G.time }); if (G.feed.length > 5) G.feed.shift(); G.feedDirty = true; }
-  function onKill(wi, head) { feed(myName() + '  [' + WEAPONS[wi].name + (head ? ' · HEAD' : '') + ']  ' + G.oppName); Snd.kill(); G.killT = 1.2; }
+  const STREAKS = ['', '', 'DOUBLE KILL', 'TRIPLE KILL', 'QUAD KILL', 'RAMPAGE', 'UNSTOPPABLE', 'GODLIKE'];
+  const streakName = n => STREAKS[Math.min(n, STREAKS.length - 1)];
+  function onKill(wi, head) {
+    feed(myName() + '  [' + WEAPONS[wi].name + (head ? ' · HEAD' : '') + ']  ' + G.oppName); Snd.kill(); G.killT = 1.2;
+    G.streak++; G.oppStreak = 0;
+    if (G.streak >= 2) {   // kills in a row without dying
+      const el = $('streak'); el.textContent = streakName(G.streak) + (G.streak > 7 ? '  ×' + G.streak : ''); el.style.opacity = '1';
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); G.streakT = 2; G.killT = 0; Snd.streak(G.streak);
+      feed(myName() + ' · ' + streakName(G.streak));
+    }
+  }
   function damageMe(dmg, head, wi, sx, sz) {
     if (!P.alive || G.ended) return;
     P.hp -= dmg; P.lastDmg = G.time; G.hurt = Math.min(1, G.hurt + dmg / 55); G.shake = Math.max(G.shake, 0.35); Snd.hurt();
@@ -461,6 +471,7 @@ void main(){
     if (P.hp <= 0) {
       P.hp = 0; P.alive = false; P.deaths++; G.respawnT = 2.2; P.reloadT = -1; P.adsT = 0; P.swingT = -1;
       feed(G.oppName + '  [' + WEAPONS[wi].name + (head ? ' · HEAD' : '') + ']  ' + myName()); emit('k', wi, head ? 1 : 0);
+      G.streak = 0; G.oppStreak++; if (G.oppStreak >= 2) feed(G.oppName + ' · ' + streakName(G.oppStreak));
     }
   }
   function pickSpawn(side, avoid) {
@@ -558,7 +569,7 @@ void main(){
   const idLess = (a, b) => { const x = +a, y = +b; return (isFinite(x) && isFinite(y)) ? x < y : String(a) < String(b); };
   const isHost = () => Net.myId != null && G.oppId != null && idLess(Net.myId, G.oppId);
   function resetMatch(side) {
-    P.deaths = 0; E.deaths = 0; G.ended = false; $('end').style.display = 'none'; G.feed.length = 0; G.feedDirty = true;
+    P.deaths = 0; E.deaths = 0; G.ended = false; $('end').style.display = 'none'; G.feed.length = 0; G.feedDirty = true; G.streak = 0; G.oppStreak = 0;
     spawnMe(side); say('ROUND START', 'First to ' + LIMIT);
   }
   function newEpoch(map) { G.epoch = Date.now(); if (map != null && map !== G.mapIdx) loadMap(map); resetMatch(0); }
@@ -643,7 +654,7 @@ void main(){
     Snd.init(); Snd.setVol(S.vol);
     G.mode = mode; G.state = 'play'; G.ended = false; G.feed.length = 0; G.feedDirty = true; G.evOut.length = 0;
     P.deaths = 0; E.deaths = 0; E.alive = false; G.oppId = null; G.oppSnap.length = 0; G.oppSeen = null; G.oppLastEv = -1;
-    G.nextCls = S.cls;
+    G.nextCls = S.cls; G.streak = 0; G.oppStreak = 0;
     if (G.mapIdx !== S.map) loadMap(S.map); else { FX.clear(); Snd.ambient(!!Maps.LIST[S.map].indoor); }
     if (mode === 'bot') { G.epoch = 1; G.oppName = 'BOT'; spawnMe(0); Bot.spawn(); say('ROUND START', 'First to ' + LIMIT); }
     else { G.epoch = 0; G.oppName = 'ENEMY'; G.rc = mode === 'lan' ? 'lan' : cleanRc(S.rc); Net.start(mode, G.rc); spawnMe(0); }
@@ -790,6 +801,7 @@ void main(){
     if (G.feedDirty) { G.feedDirty = false; H.feed.innerHTML = ''; for (const f of G.feed) { const d = document.createElement('div'); d.textContent = f.txt; H.feed.appendChild(d); } }
     // centre messages
     G.msgT -= dt; G.killT -= dt;
+    if (G.streakT > 0) { G.streakT -= dt; if (G.streakT <= 0) $('streak').style.opacity = '0'; }
     let msg = '', sub = '', bar = false;
     if (G.ended) { }
     else if (!P.alive) { msg = 'ELIMINATED'; sub = 'Respawn in ' + Math.max(0, G.respawnT).toFixed(1) + ' · press 1 to 4 to change class'; bar = true; }
