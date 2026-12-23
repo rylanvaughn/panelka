@@ -853,6 +853,8 @@ void main(){
     G.msgT -= dt; G.killT -= dt;
     if (G.streakT > 0) { G.streakT -= dt; if (G.streakT <= 0) $('streak').style.opacity = '0'; }
     let msg = '', sub = '', bar = false;
+    const oldSeen = G.mode === 'p2p' && Net.p2pOld && performance.now() - Net.p2pOld < 20000;
+    if (oldSeen && G.time - (G.oldT || -99) > 7) { G.oldT = G.time; feed('OLD PAGE PLAYER CANNOT JOIN · THEY MUST PRESS CTRL+SHIFT+R'); }
     if (G.ended) { }
     else if (!P.alive) { msg = 'ELIMINATED'; sub = 'Respawn in ' + Math.max(0, G.respawnT).toFixed(1) + ' · press 1 to 4 to change class'; bar = true; }
     else if (G.mode !== 'bot' && ENE.length === 0) { msg = 'WAITING FOR PLAYERS'; sub = 'Second player: open this same address on the network';
@@ -864,14 +866,16 @@ void main(){
         else if (er === 'old-host') sub = 'The host is on an old version. Host: refresh the page, then create a new room.';
         else if (er === 'blocked') sub = 'Cannot open a direct connection to the host. A firewall or network is blocking it.';
         else if (!Net.connected()) sub = er ? 'Cannot reach the matchmaking server (' + er + '), retrying' : 'Connecting…';
+        if (oldSeen) sub = G.joining ? 'The host is on an old page. Host: press Ctrl+Shift+R, then make a new room.' : 'Someone is trying this code from an old page. They need to press Ctrl+Shift+R, then join again.';
       }
+      if (G.mode === 'room') sub = (G.joining ? 'Looking for the host. ' : 'Send this code. ') + 'This Claude copy only reaches people inside this same Claude page, not the live link.';
     }
     else if (G.msgT > 0) { msg = G.msg; sub = G.msgSub; }
     else if (G.killT > 0) { msg = '+1'; }
     setT(H.msg, msg); setT(H.sub, sub);
     if (H.bar._on !== bar) { H.bar._on = bar; H.bar.style.display = bar ? 'block' : 'none'; }
     let ns = '';
-    if (G.mode !== 'bot') ns = (Net.connected() ? 'LINK OK' : 'LINK DOWN') + ' · ' + (G.mode === 'lan' ? 'LAN' : 'ROOM ' + G.rc.toUpperCase()) + (ENE.length ? (isHost() ? ' · HOST' : ' · GUEST') + ' · ' + (ENE.length + 1) + ' PLAYERS' : '');
+    if (G.mode !== 'bot') ns = (Net.connected() ? 'LINK OK' : 'LINK DOWN') + ' · ' + (G.mode === 'lan' ? 'LAN' : 'ROOM ' + G.rc.toUpperCase() + (window.PANELKA_BUILD ? ' · BUILD ' + String(window.PANELKA_BUILD).slice(-5) : '')) + (ENE.length ? (isHost() ? ' · HOST' : ' · GUEST') + ' · ' + (ENE.length + 1) + ' PLAYERS' : '');
     setT(H.net, ns);
   }
   function syncClassUI() {
@@ -998,7 +1002,9 @@ void main(){
     $('online').style.display = (Net.lanOk && !on) ? 'none' : 'block';
     $('btnRoom').disabled = !on; $('rc').disabled = !on;
     $('btnJoin').disabled = !on;
-    $('roomNote').textContent = on ? 'Up to 4 players. You get a 6 letter code to send' : (G.roomWait ? 'Connecting…' : 'Not available in this view');
+    const claudeOnly = Net.roomOk && !Net.p2pOk;
+    $('roomNote').textContent = claudeOnly ? 'Only reaches people inside this same Claude page' : on ? 'Up to 4 players. You get a 6 letter code to send' : (G.roomWait ? 'Connecting…' : 'Not available in this view');
+    $('liveNote').style.display = (claudeOnly || (!on && !G.roomWait && !Net.lanOk)) ? 'block' : 'none';
   }
   function buildMenu() {
     const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };

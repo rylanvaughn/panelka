@@ -142,6 +142,7 @@ claude-header{display:block;margin-bottom:10px}
       <h2 style="margin:8px 0 8px">Online · 1v1 or free for all</h2>
       <button class="btn" id="btnRoom" disabled>Create a room<small id="roomNote">Up to 4 players. You get a 6 letter code to send</small></button>
       <div class="join"><input id="rc" type="text" maxlength="6" placeholder="ENTER CODE" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Room code to join"><button class="btn" id="btnJoin" disabled>Join</button></div>
+      <div id="liveNote" style="display:none;margin-top:8px;font-size:13px;line-height:1.45;color:var(--amber)">To play friends, everyone opens the live link in a normal browser tab instead of this Claude copy: <a href="https://rylanvaughn.github.io/panelka/" target="_blank" rel="noopener" style="color:inherit">rylanvaughn.github.io/panelka</a></div>
     </div>
     <div class="field"><label>Bot difficulty</label><div class="seg" id="diff"><button data-i="0">Easy</button><button data-i="1">Normal</button><button data-i="2">Hard</button></div></div>
     <div class="keys">
@@ -186,7 +187,7 @@ claude-header{display:block;margin-bottom:10px}
 
 <script>
 // The hosted copy checks for a newer build on load and whenever you come back to the tab, and reloads itself if there is one.
-window.PANELKA_BUILD = 1797979357;
+window.PANELKA_BUILD = 1797990828;
 (function () {
   if (!window.PANELKA_BUILD) return;
   function check() {
@@ -198,12 +199,12 @@ window.PANELKA_BUILD = 1797979357;
   check(); document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); }); setInterval(check, 45000);
 })();
 </script>
-<script src="three.min.js?v=1797979357"></script>
-<script src="js/assets.js?v=1797979357"></script>
-<script src="js/models.js?v=1797979357"></script>
-<script src="js/maps.js?v=1797979357"></script>
-<script src="peerjs.min.js?v=1797979357"></script>
-<script src="js/net.js?v=1797979357"></script>
-<script src="js/game.js?v=1797979357"></script>
+<script src="three.min.js?v=1797990828"></script>
+<script src="js/assets.js?v=1797990828"></script>
+<script src="js/models.js?v=1797990828"></script>
+<script src="js/maps.js?v=1797990828"></script>
+<script src="peerjs.min.js?v=1797990828"></script>
+<script src="js/net.js?v=1797990828"></script>
+<script src="js/game.js?v=1797990828"></script>
 </body>
 </html>
