@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;color:var(--txt);
 #ammo small{font-size:15px;display:block;opacity:.75;margin-bottom:4px}
 #ammo i{font-style:normal;font-size:22px;opacity:.7}
 #slots{position:absolute;right:28px;bottom:92px;text-align:right;font-size:13px;color:var(--dim)}
-#slots b{color:var(--amber)}
+#slots b{color:var(--amber)}#slots .used{opacity:.35;text-decoration:line-through}
 #score{position:absolute;top:14px;left:50%;transform:translateX(-50%);text-align:center;font-size:13px;color:var(--dim);white-space:nowrap}
 #score .row{font-size:30px;font-weight:bold;color:var(--amber);text-shadow:0 0 6px rgba(255,140,0,.5)}
 #score .row span{display:inline-block;margin:0 12px;color:#d8d4c6;text-shadow:0 1px 0 #000}
@@ -125,7 +125,7 @@ claude-header{display:block;margin-bottom:10px}
   <div id="streak"></div>
   <div id="classbar"><span data-i="0"><b>1</b>AK</span><span data-i="1"><b>2</b>UZI</span><span data-i="2"><b>3</b>KAR98K</span><span data-i="3"><b>4</b>M4 SHOTGUN</span></div>
   <div id="hp" class="hl mono"><small>HEALTH</small><span id="hpv">100</span></div>
-  <div id="slots"><span id="sl0">1 AK</span> · <span id="sl1">2 KARAMBIT</span></div>
+  <div id="slots"></div>
   <div id="ammo" class="hl mono"><small id="wname">AK</small><span id="amv">30</span> <i id="amr">/ 30</i></div>
   <div id="net"></div>
 </div>
@@ -150,7 +150,8 @@ claude-header{display:block;margin-bottom:10px}
       <b>C</b> crouch, tap while sprinting to slide<br>
       <b>C</b> or <b>SPACE</b> mid slide to cancel it<br>
       <b>LMB</b> fire <b>RMB</b> aim <b>R</b> reload<br>
-      <b>1</b> gun <b>2</b> karambit <b>Q</b> swap <b>ESC</b> pause<br>
+      <b>1</b> gun <b>2</b> 1911 <b>3</b> karambit <b>4</b> or <b>G</b> molotov<br>
+      <b>Q</b> last weapon <b>ESC</b> pause<br>
       <b>[</b> <b>]</b> sensitivity down and up while playing<br><span id="build"></span>
     </div>
   </div>
@@ -159,6 +160,7 @@ claude-header{display:block;margin-bottom:10px}
     <div class="grid" id="maps"></div>
     <h2>Class</h2>
     <div class="grid" id="classes"></div>
+    <div style="margin:6px 0 14px;font-size:13px;color:var(--dim)">Every class also carries a 1911, the karambit and one Molotov.</div>
     <h2>Settings</h2>
     <div class="field"><label for="sens">Mouse sensitivity <span class="v" id="sensV"></span></label><input id="sens" type="range" min="0.2" max="10" step="0.05"></div>
     <div class="field"><label>Mouse input</label><div class="seg" id="raw"><button data-i="1">Raw</button><button data-i="0">System speed</button></div></div>
@@ -187,7 +189,7 @@ claude-header{display:block;margin-bottom:10px}
 
 <script>
 // The hosted copy checks for a newer build on load and whenever you come back to the tab, and reloads itself if there is one.
-window.PANELKA_BUILD = 1797990828;
+window.PANELKA_BUILD = 1798137247;
 (function () {
   if (!window.PANELKA_BUILD) return;
   function check() {
@@ -199,12 +201,12 @@ window.PANELKA_BUILD = 1797990828;
   check(); document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); }); setInterval(check, 45000);
 })();
 </script>
-<script src="three.min.js?v=1797990828"></script>
-<script src="js/assets.js?v=1797990828"></script>
-<script src="js/models.js?v=1797990828"></script>
-<script src="js/maps.js?v=1797990828"></script>
-<script src="peerjs.min.js?v=1797990828"></script>
-<script src="js/net.js?v=1797990828"></script>
-<script src="js/game.js?v=1797990828"></script>
+<script src="three.min.js?v=1798137247"></script>
+<script src="js/assets.js?v=1798137247"></script>
+<script src="js/models.js?v=1798137247"></script>
+<script src="js/maps.js?v=1798137247"></script>
+<script src="peerjs.min.js?v=1798137247"></script>
+<script src="js/net.js?v=1798137247"></script>
+<script src="js/game.js?v=1798137247"></script>
 </body>
 </html>

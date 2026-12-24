@@ -13,12 +13,28 @@ const Maps = (() => {
     light(x, y, z, c, i, r, fx, o) { this.lights.push(Object.assign({ p: [x * this.sg, y, z * this.sg], c, i, r, fx: fx || 'none' }, o || {})); }
     spawn(x, z, yaw, y) { this.spawns.push({ p: [x * this.sg, y || 0, z * this.sg], yaw: this.sg > 0 ? yaw : yaw + Math.PI, side: this.sg > 0 ? 0 : 1 }); }
     sym(fn) { this.sg = 1; fn(this); this.sg = -1; fn(this); this.sg = 1; }
+    // a shaped prop: the outline pts [[u, y], ...] swept along 'x' or 'z' from a0 to a1. Drawn only; pair it with an inv box to collide.
+    prism(axis, a0, a1, pts, tex, o) {
+      if (this.sg < 0) { const t = -a1; a1 = -a0; a0 = t; pts = pts.map(q => [-q[0], q[1]]); }
+      const us = pts.map(q => q[0]), ys = pts.map(q => q[1]), u0 = Math.min(...us), u1 = Math.max(...us), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      this.boxes.push(Object.assign({ min: axis === 'x' ? [a0, y0, u0] : [u0, y0, a0], max: axis === 'x' ? [a1, y1, u1] : [u1, y1, a1], tex, nc: 1, prism: { axis, a0, a1, pts } }, o || {}));
+    }
+    // concrete road barrier with the sloped foot, filling the given footprint
+    jersey(x0, z0, x1, z1, h) {
+      h = h || 1; this.bx(x0, 0, z0, x1, h, z1, 'concrete', { inv: 1 });
+      const alongX = (x1 - x0) >= (z1 - z0), c = alongX ? (z0 + z1) / 2 : (x0 + x1) / 2, w = (alongX ? z1 - z0 : x1 - x0) / 2;
+      this.prism(alongX ? 'x' : 'z', alongX ? x0 : z0, alongX ? x1 : z1, [[c - w, 0], [c + w, 0], [c + w, h * 0.2], [c + w * 0.48, h * 0.5], [c + w * 0.36, h], [c - w * 0.36, h], [c - w * 0.48, h * 0.5], [c - w, h * 0.2]], 'concrete');
+    }
+    barrel(x, z, tex, h) {
+      h = h || 0.92; this.bx(x - 0.3, 0, z - 0.3, x + 0.3, h, z + 0.3, tex || 'metal_r', { cyl: 'y' });
+      for (const y of [0.02, h * 0.36, h * 0.68, h - 0.05]) this.bx(x - 0.32, y, z - 0.32, x + 0.32, y + 0.035, z + 0.32, 'metal_dark', { nc: 1, cyl: 'y' });
+    }
     stairsX(x0, x1, z0, z1, H, n, tex) { // rises from x0 toward x1, solid underneath
       const dx = (x1 - x0) / n;
       for (let i = 0; i < n; i++) { const a = x0 + dx * i; this.bx(Math.min(a, x1), 0, z0, Math.max(a, x1), H * (i + 1) / n, z1, tex); }
     }
   }
-  const NC = { nc: 1 }, DEC = { nc: 1, dec: 1 };
+  const NC = { nc: 1 }, DEC = { nc: 1, dec: 1 }, INV = { inv: 1 }, ROUND = { cyl: 'y' };
   const SOD = [1.0, 0.62, 0.26], COOL = [0.72, 0.86, 1.0], WARM = [1.0, 0.8, 0.52], TUBE = [0.74, 0.95, 0.84], RED = [1.0, 0.16, 0.1];
   const E = -Math.PI / 2; // yaw facing +X
 
@@ -49,17 +65,28 @@ const Maps = (() => {
           m.bx(-5.5, 0.9, -13.0, -2.5, 2.0, -12.96, 'graf2', DEC);
           m.light(-9, 2.25, -11.9, COOL, 0.75, 7, 'bulb');
           m.bx(-11, 0, 3, -7, 2.5, 9, 'metal_g', { top: 'metal_dark' });          // shell garages
+          m.prism('z', 2.9, 9.1, [[-11.12, 2.5], [-6.85, 2.5], [-6.85, 2.6], [-11.12, 2.94]], 'metal_dark');
+          m.barrel(-11.6, 2.35, 'metal_r'); m.bx(-11.9, 0, 9.3, -11.3, 0.62, 9.9, 'metal_dark', ROUND);
+          m.bx(-19, 0, 1.6, 19, 0.09, 1.76, 'concrete', NC); m.bx(0.9, 0, 1.76, 1.06, 0.09, 13, 'concrete', NC);                                   // kerbs
+          m.bx(-13.6, 3.3, -13.0, -12.7, 3.85, -12.62, 'metal_dark', NC); m.bx(4.3, 6.3, -13.0, 5.2, 6.85, -12.62, 'metal_dark', NC);              // window units
+          m.bx(-9.9, 0, -11.2, -8.1, 0.13, -10.8, 'concrete', NC);                                                                                 // door step
           m.bx(-7.0, 0, 3.4, -6.96, 2.2, 5.8, 'gdoor', DEC); m.bx(-7.0, 0, 6.2, -6.96, 2.2, 8.6, 'gdoor', DEC);
           m.light(-6.6, 2.7, 6, WARM, 0.7, 8, 'bulb');
-          m.bx(-6.4, 0.22, 6.3, -2.4, 0.78, 7.9, 'car'); m.bx(-6.2, 0, 6.5, -2.6, 0.22, 7.7, 'metal_dark'); m.bx(-5.5, 0.78, 6.4, -3.5, 1.32, 7.8, 'glass', { top: 'car' }); // the Zhiguli
+          m.bx(-6.4, 0.22, 6.3, -2.4, 0.8, 7.9, 'car', INV); m.bx(-6.2, 0, 6.5, -2.6, 0.22, 7.7, 'metal_dark'); m.bx(-5.6, 0.8, 6.35, -3.5, 1.32, 7.85, 'car', INV); // the Zhiguli
+          m.prism('z', 6.3, 7.9, [[-6.4, 0.22], [-2.4, 0.22], [-2.4, 0.66], [-2.62, 0.8], [-3.45, 0.84], [-3.86, 1.3], [-5.2, 1.32], [-5.66, 0.86], [-6.3, 0.8], [-6.4, 0.7]], 'car');
+          m.bx(-5.12, 0.9, 6.285, -3.98, 1.25, 6.3, 'glass', DEC); m.bx(-5.12, 0.9, 7.9, -3.98, 1.25, 7.915, 'glass', DEC);
+          m.bx(-2.4, 0.48, 6.42, -2.37, 0.62, 6.72, 'white', { nc: 1, glow: [0.42, 0.38, 0.26] }); m.bx(-2.4, 0.48, 7.48, -2.37, 0.62, 7.78, 'white', { nc: 1, glow: [0.42, 0.38, 0.26] });
+          m.bx(-6.48, 0.3, 6.32, -6.4, 0.4, 7.88, 'metal_dark', NC); m.bx(-2.4, 0.3, 6.32, -2.32, 0.4, 7.88, 'metal_dark', NC);                 // bumpers
           for (const wx of [-5.7, -3.2]) m.bx(wx - 0.3, 0, 6.22, wx + 0.3, 0.6, 7.98, 'metal_dark', { nc: 1, cyl: 'z' });
           m.bx(-6.46, 0.42, 6.5, -6.4, 0.56, 6.8, 'white', { nc: 1, glow: [0.5, 0.06, 0.04] }); m.bx(-6.46, 0.42, 7.4, -6.4, 0.56, 7.7, 'white', { nc: 1, glow: [0.5, 0.06, 0.04] });
           m.bx(-12.75, 0, -7, -12.5, 2.4, -2, 'concrete'); m.bx(-12.5, 0.6, -6, -12.46, 1.6, -3, 'graf3', DEC);
           m.bx(-6, 0, -7.25, -1.5, 2.4, -7, 'concrete');
           m.bx(-16.6, 0, 10.4, -15, 1.25, 11.5, 'metal_r'); m.bx(-14.8, 0, 10.4, -13.2, 1.25, 11.5, 'metal_g');
-          m.bx(-4, 0, -10.6, -2, 0.5, -10.1, 'wood');
+          m.prism('x', -16.66, -14.94, [[10.36, 1.25], [11.54, 1.25], [11.54, 1.52], [10.36, 1.31]], 'metal_dark'); m.prism('x', -14.86, -13.14, [[10.36, 1.25], [11.54, 1.25], [11.54, 1.52], [10.36, 1.31]], 'metal_dark');
+          m.bx(-4, 0.38, -10.6, -2, 0.5, -10.1, 'wood'); m.bx(-4, 0.5, -10.64, -2, 0.98, -10.57, 'wood', NC);                                      // bench with a back
+          for (const bx of [-3.8, -2.2]) { m.bx(bx - 0.05, 0, -10.56, bx + 0.05, 0.38, -10.14, 'metal_dark'); m.bx(bx - 0.04, 0.38, -10.66, bx + 0.04, 0.98, -10.6, 'metal_dark', NC); }
           m.bx(-6.2, 0, -3.8, -3.8, 0.35, -1.9, 'wood');                           // sandbox
-          m.bx(-9, 0, -3.6, -7.4, 1.0, -2.5, 'concrete');
+          m.jersey(-9, -3.6, -7.4, -2.5);
           m.bx(-15, 0, 3, -14, 1.0, 4.4, 'crate');
           m.light(-9.5, 5.6, -0.2, SOD, 1.0, 16, 'pole');
           m.light(-15, 5.6, 8, SOD, 0.8, 13, 'pole');
@@ -79,6 +106,11 @@ const Maps = (() => {
           m.bx(-18, 0, -24, 18, 15, -20, 'panel', NC);
           m.bx(-1.1, 0, -2.8, -0.5, 0.55, -2.2, 'concrete'); m.bx(0.5, 0, -2.8, 1.1, 0.55, -2.2, 'concrete');
           m.bx(-12, 0, -8, -3, 2.8, -3, 'metal_r', { top: 'metal_dark' });          // garage row
+          m.prism('x', -12.12, -2.88, [[-8.1, 2.8], [-2.82, 2.8], [-2.82, 2.9], [-8.1, 3.22]], 'metal_dark');
+          m.prism('x', -12.12, -6.88, [[2.82, 2.8], [7.6, 2.8], [7.6, 3.22], [2.82, 2.9]], 'metal_dark');
+          m.bx(-18, 3.3, -12.0, 18, 3.36, -11.94, 'metal_dark', { nc: 1, cyl: 'x' }); m.bx(-18, 3.5, -12.0, 18, 3.54, -11.96, 'metal_dark', { nc: 1, cyl: 'x' });   // cables on the wall
+          m.bx(-0.62, 0.62, -3.06, -0.56, 3.0, -3.0, 'metal_dark', { nc: 1, cyl: 'y' }); m.bx(0.56, 0.62, -3.06, 0.62, 3.0, -3.0, 'metal_dark', { nc: 1, cyl: 'y' }); // container lock rods
+          m.bx(-0.3, 1.5, -3.08, 0.3, 1.58, -3.0, 'metal_dark', NC);
           for (let i = 0; i < 3; i++) m.bx(-11.7 + i * 3, 0, -3.0, -9.3 + i * 3, 2.3, -2.96, 'gdoor', DEC);
           m.light(-7.5, 3.0, -2.6, WARM, 0.8, 9, 'bulb');
           m.bx(-12, 0, 3, -7, 2.8, 7.5, 'metal_g', { top: 'metal_dark' });
@@ -90,6 +122,8 @@ const Maps = (() => {
           m.bx(-3.6, 0, 8.6, -2.6, 1.0, 9.6, 'crate');
           m.bx(-6.4, 0, 0.6, -5.4, 0.9, 1.6, 'metal_dark', { cyl: 'y' });                        // tyre stack
           m.bx(-14.4, 0, -1.6, -13.7, 1.05, -0.9, 'metal_r', { cyl: 'y' }); m.bx(-14.4, 0, -0.7, -13.7, 1.05, 0.0, 'pipe_y', { cyl: 'y' });
+          for (const bz of [-1.25, -0.35]) for (const by of [0.02, 0.36, 0.7, 1.0]) m.bx(-14.42, by, bz - 0.37, -13.68, by + 0.035, bz + 0.37, 'metal_dark', { nc: 1, cyl: 'y' });
+          m.bx(-6.44, 0.28, 0.56, -5.36, 0.33, 1.64, 'metal_dark', NC); m.bx(-6.44, 0.58, 0.56, -5.36, 0.63, 1.64, 'metal_dark', NC);
           for (const px of [-10.5, -4.5]) m.bx(px - 0.06, 0, -3.0, px + 0.06, 2.8, -2.88, 'metal_dark', { nc: 1, cyl: 'y' });
           m.bx(-15.5, 0, -9, -14.5, 1.0, -8, 'crate'); m.bx(-15.5, 0, 9.5, -13.5, 1.0, 10.5, 'crate');
           m.bx(-17.96, 1.0, -6, -17.92, 2.2, -2.5, 'graf1', DEC);
@@ -120,14 +154,20 @@ const Maps = (() => {
           m.bx(-21, 0, -5, -18.15, 1.5, -1, 'concrete');
           m.bx(-15.0, 2.0, 0.2, -14.96, 2.7, 3.6, 'sign_exit', DEC);
           m.light(-18, 4.4, -3, COOL, 0.8, 9, 'tube');
-          m.b(-10, 0, 0.8, 0.8, 3.2, 'tile'); m.b(-5, 0, 0.8, 0.8, 3.2, 'tile'); m.b(0, -2.6, 0.8, 0.8, 3.2, 'tile');
+          for (const [cx, cz] of [[-10, 0], [-5, 0], [0, -2.6]]) {                 // round columns with a foot and a collar
+            m.b(cx, cz, 0.8, 0.8, 3.2, 'tile', 0, ROUND);
+            m.bx(cx - 0.5, 0, cz - 0.5, cx + 0.5, 0.16, cz + 0.5, 'concrete', { nc: 1, cyl: 'y' }); m.bx(cx - 0.47, 3.04, cz - 0.47, cx + 0.47, 3.2, cz + 0.47, 'concrete', { nc: 1, cyl: 'y' });
+          }
           m.bx(-12, 0, -5, -8.5, 2.5, -3.3, 'metal_g', { top: 'metal_dark' });      // open kiosk
           m.bx(-11.9, 0.3, -3.3, -8.6, 2.4, -3.26, 'kiosk', DEC);
+          m.prism('x', -12.1, -8.4, [[-3.3, 2.5], [-3.3, 2.4], [-2.62, 2.16], [-2.62, 2.23]], 'metal_r');                                         // awning
+          m.prism('x', -7.1, -3.5, [[-3.5, 2.5], [-3.5, 2.4], [-2.95, 2.2], [-2.95, 2.27]], 'metal_g');
+          m.bx(-13.95, 0, -4.92, -13.45, 0.82, -4.42, 'metal_dark', ROUND);                                                                        // bin
           m.light(-10.2, 1.6, -2.5, WARM, 0.55, 6);
           m.bx(-7, 0, -5, -3.6, 2.5, -3.5, 'metal_r', { top: 'metal_dark' });       // shuttered kiosk
           m.bx(-6.8, 0.2, -3.5, -3.8, 2.3, -3.46, 'shutter', DEC);
           m.bx(-1.6, 1.5, -5.0, -0.2, 2.9, -4.96, 'sign_apt', DEC);
-          m.bx(-7.6, 0, 2.0, -6.0, 1.0, 2.8, 'concrete');
+          m.jersey(-7.6, 2.0, -6.0, 2.8);
           m.bx(-13.2, 0, 3.6, -12.2, 1.0, 4.6, 'crate'); m.bx(-12.1, 0, 3.9, -11.1, 1.0, 4.9, 'crate');
           m.bx(-3, 0, 3.9, -1.4, 0.5, 4.5, 'wood');
           m.bx(-12, 1.0, 4.96, -8.5, 2.1, 5.0, 'graf1', DEC);
@@ -148,8 +188,12 @@ const Maps = (() => {
         m.sym(m => {
           m.bx(-19, 0, -18, 19, 9, -13, 'fbrick'); m.bx(-19.5, 0, -13, -19, 3, 13, 'concrete');
           m.bx(-30, 0, -13, -25, 12, 13, 'fbrick', NC);
-          m.b(-5.8, -1.0, 0.3, 0.3, 2.5, 'metal_dark'); m.b(-5.8, 1.0, 0.3, 0.3, 2.5, 'metal_dark');
-          m.b(-2, -1.0, 0.3, 0.3, 2.5, 'metal_dark');
+          m.b(-5.8, -1.0, 0.3, 0.3, 2.5, 'metal_dark', 0, ROUND); m.b(-5.8, 1.0, 0.3, 0.3, 2.5, 'metal_dark', 0, ROUND);
+          m.b(-2, -1.0, 0.3, 0.3, 2.5, 'metal_dark', 0, ROUND);
+          for (const px of [-15, -9, -3, 3, 9, 15]) m.bx(px - 0.28, 0, -13.0, px + 0.28, 9, -12.78, 'fbrick', NC);                                 // pilasters
+          m.bx(-6, 3.56, -1.24, 6, 3.64, -1.06, 'pipe_y', { nc: 1, cyl: 'x' });                                                                    // handrail
+          for (const ry of [0.5, 1.5, 2.5]) m.bx(-9.56, ry, 8.44, -7.44, ry + 0.06, 10.56, 'metal_dark', { nc: 1, cyl: 'y' });                     // tank bands
+          m.barrel(-12.3, 9.6, 'pipe_y'); m.barrel(-12.9, 10.3, 'metal_r');
           m.stairsX(-10.5, -6, -1.2, 1.2, 2.7, 10, 'metal_dark');
           m.bx(-13, 0, -9.2, -7, 2.6, -6.7, 'container');
           m.bx(-4, 0, 5, -1.5, 2.6, 11, 'container');
@@ -218,9 +262,10 @@ const Maps = (() => {
       }
       return hitAny ? best : -1;
     }
-    blocked(ax, ay, az, bx, by, bz) {
+    blocked(ax, ay, az, bx, by, bz, vis) {
       const dx = bx - ax, dy = by - ay, dz = bz - az, ix = 1 / dx, iy = 1 / dy, iz = 1 / dz, S = this.solid;
       for (let i = 0; i < S.length; i++) {
+        if (vis && S[i].inv) continue;       // light is shaped by what you can see, not by hidden colliders
         const a = S[i].min, b = S[i].max;
         let t1 = (a[0] - ax) * ix, t2 = (b[0] - ax) * ix, tn = Math.min(t1, t2), tf = Math.max(t1, t2);
         t1 = (a[1] - ay) * iy; t2 = (b[1] - ay) * iy; tn = Math.max(tn, Math.min(t1, t2)); tf = Math.min(tf, Math.max(t1, t2));
@@ -239,7 +284,7 @@ const Maps = (() => {
         const dx = L.p[0] - ox, dy = L.p[1] - oy, dz = L.p[2] - oz, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > L.r * L.r) continue;
         const d = Math.sqrt(d2), ndl = (nx * dx + ny * dy + nz * dz) / d;
-        if (ndl <= 0.02 || this.blocked(ox, oy, oz, L.p[0], L.p[1], L.p[2])) continue;
+        if (ndl <= 0.02 || this.blocked(ox, oy, oz, L.p[0], L.p[1], L.p[2], true)) continue;
         let att = 1 - d / L.r; att *= att; const w = L.i * att * (ndl * 0.85 + 0.15);
         r += L.c[0] * w; g += L.c[1] * w; b += L.c[2] * w;
       }
@@ -261,7 +306,7 @@ const Maps = (() => {
     /* ---- render mesh ---- */
     inside(x, y, z, skip) {
       const B = this.boxes;
-      for (let i = 0; i < B.length; i++) { const q = B[i]; if (q === skip || q.nc) continue; if (x > q.min[0] && x < q.max[0] && y > q.min[1] && y < q.max[1] && z > q.min[2] && z < q.max[2]) return true; }
+      for (let i = 0; i < B.length; i++) { const q = B[i]; if (q === skip || q.nc || q.inv) continue; if (x > q.min[0] && x < q.max[0] && y > q.min[1] && y < q.max[1] && z > q.min[2] && z < q.max[2]) return true; }
       return false;
     }
     buildMesh(matFor) {
@@ -269,6 +314,8 @@ const Maps = (() => {
       const grp = (n) => groups[n] || (groups[n] = { p: [], n: [], u: [], b: [], i: [] });
       for (const b of this.boxes) {
         const size = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+        if (b.inv) continue;
+        if (b.prism) { this.prismMesh(b, grp); continue; }
         if (b.cyl) { this.cylinder(b, size, grp); continue; }
         for (let f = 0; f < 6; f++) {
           const a = f >> 1, s = (f & 1) ? 1 : -1, ua = a === 0 ? 2 : 0, va = a === 1 ? 2 : 1;
@@ -323,9 +370,35 @@ const Maps = (() => {
       return root;
     }
 
+    // an outline swept along x or z, with end caps
+    prismMesh(b, grp) {
+      const { axis, a0, a1, pts } = b.prism, ax = axis === 'x' ? 0 : 2, ux = ax === 0 ? 2 : 0, T = Assets.tex(b.tex), G = grp(b.tex), n = pts.length;
+      let cu = 0, cy = 0; for (const q of pts) { cu += q[0] / n; cy += q[1] / n; }
+      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); };
+      const nl = Math.max(1, Math.min(48, Math.ceil((a1 - a0) / CELL))); let per = 0;
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n], du = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(du, dy) || 1e-6;
+        let nu = dy / len, ny = -du / len;
+        if (nu * ((p[0] + q[0]) / 2 - cu) + ny * ((p[1] + q[1]) / 2 - cy) < 0) { nu = -nu; ny = -ny; }
+        if (p[1] < 0.02 && q[1] < 0.02) { per += len; continue; }            // nobody sees the underside
+        const N = [0, ny, 0]; N[ux] = nu; const base = G.p.length / 3, ne = Math.max(1, Math.min(12, Math.ceil(len / CELL))), W = ne + 1;
+        for (let j = 0; j <= nl; j++) for (let e = 0; e <= ne; e++) {
+          const P = [0, 0, 0], f = e / ne; P[ax] = a0 + (a1 - a0) * j / nl; P[ux] = p[0] + du * f; P[1] = p[1] + dy * f;
+          put(P, N, P[ax] / T.tile[0], (per + len * f) / T.tile[1]);
+        }
+        for (let j = 0; j < nl; j++) for (let e = 0; e < ne; e++) { const v = base + j * W + e; G.i.push(v, v + 1, v + W + 1, v, v + W + 1, v + W, v, v + W + 1, v + 1, v, v + W, v + W + 1); }
+        per += len;
+      }
+      for (const s of [-1, 1]) {
+        const N = [0, 0, 0]; N[ax] = s; const c0 = G.p.length / 3, C = [0, cy, 0]; C[ax] = s < 0 ? a0 : a1; C[ux] = cu; put(C, N, cu / T.tile[0], cy / T.tile[1]);
+        for (let i = 0; i <= n; i++) { const q = pts[i % n], P = [0, q[1], 0]; P[ax] = C[ax]; P[ux] = q[0]; put(P, N, q[0] / T.tile[0], q[1] / T.tile[1]); }
+        for (let i = 0; i < n; i++) G.i.push(c0, c0 + 1 + i, c0 + 2 + i, c0, c0 + 2 + i, c0 + 1 + i);
+      }
+    }
+
     // a round prop drawn inside its collision box; axis is 'x', 'y' or 'z'
     cylinder(b, size, grp) {
-      const a = 'xyz'.indexOf(b.cyl), p = (a + 1) % 3, q = (a + 2) % 3, n = size[p] < 0.3 ? 8 : 16;
+      const a = 'xyz'.indexOf(b.cyl), p = (a + 1) % 3, q = (a + 2) % 3, n = size[p] < 0.3 ? 12 : 24;
       const cp = (b.min[p] + b.max[p]) / 2, cq = (b.min[q] + b.max[q]) / 2, rp = size[p] / 2, rq = size[q] / 2;
       const T = Assets.tex(b.tex), G = grp(b.tex), nl = Math.max(1, Math.min(48, Math.ceil(size[a] / CELL))), base = G.p.length / 3, circ = Math.PI * (rp + rq);
       const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); };

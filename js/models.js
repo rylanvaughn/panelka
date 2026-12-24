@@ -1,5 +1,5 @@
 'use strict';
-/* Models: the four guns, the karambit, first person arms with fingered hands, and the enemy soldier.
+/* Models: the four guns, the 1911, the karambit, the molotov, first person arms with fingered hands, and the enemy soldier.
    Guns are built from extruded side profiles plus turned parts, so they have real silhouettes. */
 const Models = (() => {
   const V3 = THREE.Vector3, M4 = THREE.Matrix4, PI = Math.PI;
@@ -50,7 +50,7 @@ const Models = (() => {
   }
 
   const C = { metal: 0x2e3134, metal2: 0x44484c, blued: 0x22262b, wood: 0x4c3019, wood2: 0x583a1f, poly: 0x1d1e20, poly2: 0x2a2b2d, steel: 0x8e949a, glove: 0x18191a, pad: 0x2c2d2f,
-    skin: 0xb0866a, sleeve: 0x30362a, cuff: 0x22261d, bake: 0x4a2416, rubber: 0x141414, glass: 0x0c1420 };
+    skin: 0xb0866a, sleeve: 0x30362a, cuff: 0x22261d, bake: 0x4a2416, rubber: 0x141414, glass: 0x0c1420, bottle: 0x24482a, label: 0xb9b08a, rag: 0xbdb7a4, park: 0x3a3d41 };
 
   /* Weapon table. Angles in degrees, distances in metres, times in seconds.
      vHip/vAds: viewmodel offsets from the camera. fall: [start, end, multiplier at end]. */
@@ -68,8 +68,15 @@ const Models = (() => {
       hip: 4.0, adsSp: 3.2, move: 0.6, rec: [4.2, 1.2], adsT: 0.18, adsFov: 68, fall: [6, 17, 0.22], spd: 0.99, pel: 9, pref: 5,
       vHip: [0.15, -0.155, -0.35], vAds: [0, -0.0975, -0.3], muz: [0, 0.042, -0.69] },
     { id: 'knife', name: 'KARAMBIT', melee: true, dmg: 55, back: 200, range: 2.2, rate: 0.48, spd: 1.12, adsFov: 90,
-      vHip: [0.19, -0.2, -0.4], vAds: [0.19, -0.2, -0.4], muz: [0, 0, 0] }
+      vHip: [0.19, -0.2, -0.4], vAds: [0.19, -0.2, -0.4], muz: [0, 0, 0] },
+    { id: 'p1911', name: '1911', cls: 'SIDEARM', blurb: 'Seven rounds of .45. Faster than reloading.', rpm: 420, dmg: 40, head: 1.75, leg: 0.85, mag: 7, reload: 1.45,
+      hip: 1.5, adsSp: 0.3, move: 0.7, rec: [2.3, 0.6], adsT: 0.11, adsFov: 72, fall: [12, 30, 0.6], spd: 1.08, pel: 1, pref: 9,
+      vHip: [0.13, -0.135, -0.38], vAds: [0, -0.0535, -0.37], muz: [0, 0.03, -0.2] },
+    { id: 'molotov', name: 'MOLOTOV', thrown: true, mag: 1, spd: 1.06, adsFov: 90, burn: 6.5, radius: 2.6, tick: 0.25, dmg: 10,
+      vHip: [0.2, -0.21, -0.42], vAds: [0.2, -0.21, -0.42], muz: [0, 0, 0] }
   ];
+  // slots a player carries: primary, sidearm, knife, molotov
+  const KNIFE = 4, PISTOL = 5, MOLOTOV = 6;
 
   /* A hand in its own frame: fingers along -Z, back of the hand +Y, palm -Y, thumb on the x = side edge.
      curl: three joint angles; idx: curl multiplier for the index finger (kept straighter on the trigger). */
@@ -218,6 +225,45 @@ const Models = (() => {
       g.add(b.mesh(mat));
       return { g };
     },
+    p1911(mat, fp) {
+      const g = new THREE.Group(), b = new MB();
+      b.prof([[0.03, 0.013], [0.03, -0.002], [-0.135, -0.002], [-0.14, 0.004], [-0.14, 0.013]], 0.022, C.park, 0, 0.003)                        // frame and dust cover
+        .prof([[-0.05, 0.0], [0.0, 0.0], [0.014, -0.104], [-0.038, -0.11]], 0.024, C.park, 0, 0.006)                                           // grip frame
+        .prof([[-0.044, -0.012], [-0.006, -0.012], [0.008, -0.096], [-0.034, -0.1]], 0.032, C.wood, 0, 0.005, true)                           // walnut panels
+        .cyl(0.004, 0.034, C.steel, 0, -0.03, -0.022, 0, 0, PI / 2).cyl(0.004, 0.034, C.steel, 0, -0.08, -0.016, 0, 0, PI / 2)                 // grip screws
+        .prof([[-0.002, 0.006], [0.03, 0.012], [0.04, 0.0], [0.03, -0.006], [0.012, -0.022]], 0.018, C.park, 0, 0.004)                         // beavertail
+        .prof([[-0.05, -0.002], [-0.105, -0.002], [-0.105, -0.006], [-0.066, -0.04], [-0.04, -0.04], [-0.04, -0.036], [-0.064, -0.036], [-0.097, -0.006], [-0.05, -0.006]], 0.012, C.park, 0, 0.001)
+        .box(0.005, 0.02, 0.006, C.steel, 0, -0.016, -0.064, 0.3)                                                                              // trigger
+        .box(0.003, 0.006, 0.034, C.metal2, 0.0125, 0.009, -0.035).box(0.003, 0.009, 0.018, C.metal2, -0.0125, 0.011, 0.02)                    // slide stop, safety
+        .cyl(0.0058, 0.05, C.steel, 0, 0.03, -0.155);                                                                                          // barrel
+      if (fp) arm(b, [0.036, -0.056, -0.012], [-0.1, 0, -PI / 2], -1, [0.55, 1.35, 1.0], 0.35, [0.2, -0.54, 0.2]);
+      g.add(b.mesh(mat));
+      const s = new MB();
+      s.prof([[0.042, 0.013], [0.046, 0.04], [0.034, 0.047], [-0.168, 0.047], [-0.176, 0.04], [-0.176, 0.013]], 0.026, C.blued, 0, 0.005);     // slide
+      for (let i = 0; i < 7; i++) s.box(0.0272, 0.024, 0.0018, C.metal, 0, 0.03, 0.004 + i * 0.0048);                                          // rear serrations
+      s.box(0.013, 0.004, 0.034, C.steel, 0.0065, 0.0462, -0.052)                                                                              // ejection port, barrel hood
+        .box(0.005, 0.0065, 0.009, C.poly, -0.0055, 0.0502, 0.034).box(0.005, 0.0065, 0.009, C.poly, 0.0055, 0.0502, 0.034).box(0.016, 0.003, 0.009, C.poly, 0, 0.0484, 0.034)
+        .box(0.003, 0.0065, 0.008, C.poly, 0, 0.0502, -0.165)
+        .cyl(0.0092, 0.008, C.metal2, 0, 0.03, -0.176).cyl(0.0052, 0.008, C.metal2, 0, 0.0185, -0.176)                                         // bushing, spring plug
+        .prof([[0.046, 0.028], [0.058, 0.041], [0.063, 0.034], [0.052, 0.018]], 0.008, C.metal2, 0, 0.002);                                    // hammer
+      const slide = s.mesh(mat); g.add(slide);
+      const m = new MB(); m.prof([[-0.036, -0.012], [-0.008, -0.01], [0.006, -0.1], [-0.03, -0.104]], 0.018, C.steel, 0, 0.003).box(0.024, 0.006, 0.046, C.metal, 0, -0.109, -0.011, -0.03);
+      const mag = m.mesh(mat); g.add(mag);
+      let larm = null;
+      if (fp) { const a = new MB(); arm(a, [-0.03, -0.066, -0.016], [-0.1, 0, PI / 2], 1, [0.6, 1.3, 1.0], 1, [-0.22, -0.54, 0.18]); larm = a.mesh(mat); g.add(larm); }
+      return { g, mag, larm, slide };
+    },
+    molotov(mat, fp) {
+      const g = new THREE.Group(), b = new MB();
+      b.cyl(0.03, 0.112, C.bottle, 0, -0.012, 0, 0).cyl(0.03, 0.03, C.bottle, 0, 0.059, 0, 0, 0, 0, 0.0125).cyl(0.0125, 0.046, C.bottle, 0, 0.097, 0, 0)
+        .cyl(0.015, 0.008, C.bottle, 0, 0.121, 0, 0).cyl(0.0265, 0.006, C.bottle, 0, -0.071, 0, 0, 0, 0, 0.03)
+        .cyl(0.0306, 0.05, C.label, 0, -0.012, 0, 0)
+        .limb([0, 0.112, 0], [0.006, 0.158, 0.004], 0.0125, 0.009, C.rag, 8).limb([0.006, 0.158, 0.004], [0.028, 0.136, 0.012], 0.009, 0.006, C.rag, 7)
+        .limb([0, 0.1, 0.013], [0.004, 0.062, 0.022], 0.006, 0.008, C.rag, 6);
+      if (fp) arm(b, [0.042, -0.004, 0.012], [0.12, 0.0, -PI / 2], -1, [0.75, 1.15, 0.95], 1, [0.28, -0.3, 0.44], [0.45, 0.5, 0.7]);
+      g.add(b.mesh(mat));
+      return { g, tip: [0.008, 0.168, 0.004] };
+    },
     knife(mat, fp) {
       const g = new THREE.Group(), b = new MB();
       // handle follows a gentle curve, ring at the pommel
@@ -243,32 +289,47 @@ const Models = (() => {
   /* Third person soldier. Root at the feet, facing -Z.
      A faceted low poly figure: every part is a few flat planes and the shader shades each face flat. */
   function soldier(mat) {
-    const root = new THREE.Group(), JACKET = 0x8a8c74, JACKET2 = 0x6f725d, PANTS = 0x2c3036, BOOT = 0x101010, MASK = 0x141516, BAND = 0xd2cdb8, GLOVE = 0x131313;
+    const root = new THREE.Group(), JACKET = 0x7d8068, JACKET2 = 0x666a55, PANTS = 0x2c3036, BOOT = 0x101010, MASK = 0x141516, BAND = 0xd2cdb8, GLOVE = 0x131313,
+      VEST = 0x2f3529, VEST2 = 0x3c4234, HELM = 0x3a4033, STRAP = 0x161716;
     const HIP = 0.92;
-    const leg = () => {
-      const th = new MB().limb([0, 0.02, 0], [0, -0.43, 0], 0.095, 0.066, PANTS, 6).mesh(mat);
-      const sh = new MB().limb([0, 0.01, 0], [0, -0.42, 0.012], 0.064, 0.044, PANTS, 6)
-        .prof([[0.075, -0.49], [0.07, -0.385], [-0.02, -0.385], [-0.19, -0.455], [-0.19, -0.49]], 0.105, BOOT, 0, 0.012).mesh(mat);
+    const leg = (side) => {
+      const t = new MB().limb([0, 0.02, 0], [0, -0.43, 0], 0.098, 0.068, PANTS, 12);
+      if (side > 0) t.box(0.05, 0.13, 0.09, STRAP, 0.085, -0.17, 0).box(0.03, 0.05, 0.04, 0x2a2b2d, 0.1, -0.09, 0.015);                 // thigh holster
+      else t.box(0.045, 0.1, 0.085, VEST2, -0.088, -0.2, 0);
+      const th = t.mesh(mat);
+      const sh = new MB().limb([0, 0.01, 0], [0, -0.4, 0.012], 0.066, 0.046, PANTS, 12)
+        .sph(0.07, STRAP, 0, -0.005, -0.03, 0.9, 1.05, 0.75)                                                                              // knee pad
+        .limb([0, -0.3, 0.01], [0, -0.42, 0.014], 0.056, 0.058, BOOT, 10)                                                                 // boot shaft
+        .prof([[0.078, -0.49], [0.074, -0.4], [0.03, -0.385], [-0.03, -0.395], [-0.15, -0.44], [-0.195, -0.462], [-0.195, -0.49]], 0.108, BOOT, 0, 0.02)
+        .box(0.112, 0.018, 0.27, 0x0a0a0a, 0, -0.492, -0.06).mesh(mat);
       sh.position.set(0, -0.43, 0); th.add(sh); th.shin = sh; return th;
     };
-    const legL = leg(), legR = leg(); legL.position.set(-0.095, HIP, 0); legR.position.set(0.095, HIP, 0);
+    const legL = leg(-1), legR = leg(1); legL.position.set(-0.095, HIP, 0); legR.position.set(0.095, HIP, 0);
     const torso = new THREE.Group(); torso.position.set(0, HIP, 0);
     const b = new MB();
-    // stacked six sided sections, squashed front to back: pelvis, waist, chest, shoulder yoke
-    const sec = (r0, r1, y0, y1, col, sz) => { const cg = new THREE.CylinderGeometry(r1, r0, y1 - y0, 6); cg.rotateY(Math.PI / 6); cg.scale(1, 1, sz); b.add(cg, col, 0, (y0 + y1) / 2, 0); };
+    // stacked round sections, squashed front to back: pelvis, waist, chest, shoulder yoke
+    const sec = (r0, r1, y0, y1, col, sz, z) => { const cg = new THREE.CylinderGeometry(r1, r0, y1 - y0, 14); cg.scale(1, 1, sz); b.add(cg, col, 0, (y0 + y1) / 2, z || 0); };
     sec(0.15, 0.158, -0.08, 0.1, PANTS, 0.72); sec(0.158, 0.172, 0.1, 0.27, JACKET2, 0.68); sec(0.172, 0.245, 0.27, 0.55, JACKET, 0.6); sec(0.245, 0.085, 0.55, 0.63, JACKET, 0.62);
-    b.limb([0, 0.62, 0.005], [0, 0.7, 0], 0.055, 0.05, MASK, 5);
-    const head = new THREE.IcosahedronGeometry(0.112, 1); head.scale(0.9, 1.14, 1.0); b.add(head, MASK, 0, 0.805, -0.005);
+    sec(0.163, 0.163, 0.07, 0.125, STRAP, 0.74);                                                                                          // belt
+    sec(0.176, 0.222, 0.25, 0.52, VEST, 0.7, -0.004); sec(0.222, 0.15, 0.52, 0.58, VEST, 0.66, -0.004);                                   // plate carrier
+    for (const px of [-0.085, 0, 0.085]) b.box(0.066, 0.1, 0.045, VEST2, px, 0.19, -0.128).box(0.068, 0.02, 0.048, STRAP, px, 0.235, -0.128); // mag pouches
+    b.box(0.2, 0.22, 0.075, VEST2, 0, 0.39, 0.15).box(0.07, 0.07, 0.05, STRAP, 0.1, 0.3, 0.135).cyl(0.006, 0.2, STRAP, -0.085, 0.57, 0.15, 0); // pack, radio, aerial
+    b.limb([-0.12, 0.56, -0.08], [-0.12, 0.56, 0.1], 0.03, 0.03, STRAP, 6).limb([0.12, 0.56, -0.08], [0.12, 0.56, 0.1], 0.03, 0.03, STRAP, 6);
+    b.limb([0, 0.62, 0.005], [0, 0.7, 0], 0.055, 0.05, MASK, 10);
+    const head = new THREE.SphereGeometry(0.112, 14, 11); head.scale(0.9, 1.14, 1.0); b.add(head, MASK, 0, 0.805, -0.005);
+    const hel = new THREE.SphereGeometry(0.128, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.52); hel.scale(0.94, 1.0, 1.08); b.add(hel, HELM, 0, 0.835, 0.0);
+    b.tor(0.119, 0.008, HELM, 0, 0.828, 0, Math.PI / 2, 0, 0).box(0.012, 0.11, 0.02, STRAP, 0.098, 0.775, -0.01).box(0.012, 0.11, 0.02, STRAP, -0.098, 0.775, -0.01);
+    b.box(0.15, 0.03, 0.03, 0x54606a, 0, 0.81, -0.098).box(0.17, 0.045, 0.024, STRAP, 0, 0.81, -0.088);                                   // goggles
     // arms brought up onto the gun: shoulder, elbow, hand
-    const armTo = (s, e, h) => { b.limb(s, e, 0.066, 0.05, JACKET, 5).limb(e, h, 0.05, 0.036, JACKET2, 5);
-      const hg = new THREE.IcosahedronGeometry(0.046, 0); b.add(hg, GLOVE, h[0], h[1], h[2]);
-      b.limb([s[0] * 0.98 + e[0] * 0.02, s[1] * 0.62 + e[1] * 0.38, s[2] * 0.62 + e[2] * 0.38], [s[0] * 0.5 + e[0] * 0.5, s[1] * 0.5 + e[1] * 0.5, s[2] * 0.5 + e[2] * 0.5], 0.064, 0.06, BAND, 5); };
+    const armTo = (s, e, h) => { b.limb(s, e, 0.068, 0.052, JACKET, 10).limb(e, h, 0.052, 0.038, JACKET2, 10).sph(0.074, JACKET, s[0], s[1], s[2]).sph(0.054, JACKET2, e[0], e[1], e[2]);
+      b.sph(0.046, GLOVE, h[0], h[1], h[2], 1, 0.85, 1.15);
+      b.limb([s[0] * 0.98 + e[0] * 0.02, s[1] * 0.62 + e[1] * 0.38, s[2] * 0.62 + e[2] * 0.38], [s[0] * 0.5 + e[0] * 0.5, s[1] * 0.5 + e[1] * 0.5, s[2] * 0.5 + e[2] * 0.5], 0.066, 0.062, BAND, 10); };
     armTo([0.25, 0.54, 0], [0.26, 0.31, -0.13], [0.105, 0.37, -0.35]);
     armTo([-0.25, 0.54, 0], [-0.21, 0.3, -0.3], [0.06, 0.37, -0.7]);
     torso.add(b.mesh(mat));
     const guns = [];
-    for (let i = 0; i < 5; i++) { const w = weapon(i, mat, false); w.g.position.set(0.07, 0.42, -0.4); w.g.scale.setScalar(1.12); w.g.visible = false; torso.add(w.g); guns.push(w.g); }
-    guns[4].position.set(0.1, 0.4, -0.36);
+    for (let i = 0; i < WEAPONS.length; i++) { const w = weapon(i, mat, false); w.g.position.set(0.07, 0.42, -0.4); w.g.scale.setScalar(1.12); w.g.visible = false; torso.add(w.g); guns.push(w.g); }
+    guns[KNIFE].position.set(0.1, 0.4, -0.36); guns[PISTOL].position.set(0.08, 0.42, -0.62); guns[MOLOTOV].position.set(0.105, 0.36, -0.36);
     root.add(legL, legR, torso);
     return { root, legL, legR, torso, guns, phase: 0, fall: 0, crouchK: 0, HIP };
   }
@@ -288,10 +349,10 @@ const Models = (() => {
     const drop = c * (sliding ? 0.98 : 0.52);
     s.legL.position.y = s.legR.position.y = s.HIP - drop; s.torso.position.y = s.HIP - drop;
     s.torso.rotation.x = (sliding ? 0.55 : -c * 0.3) + e.pitch * 0.5;
-    for (let i = 0; i < 5; i++) s.guns[i].visible = i === e.w;
+    for (let i = 0; i < s.guns.length; i++) s.guns[i].visible = i === e.w;
     s.fall += ((e.alive ? 0 : 1) - s.fall) * Math.min(1, dt * 7);
     s.root.rotation.x = s.fall * 1.5; s.root.position.y += s.fall * 0.2;
   }
 
-  return { MB, WEAPONS, weapon, soldier, poseSoldier };
+  return { MB, WEAPONS, KNIFE, PISTOL, MOLOTOV, weapon, soldier, poseSoldier };
 })();
