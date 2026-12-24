@@ -12,7 +12,7 @@ const Models = (() => {
     constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
     addM(geo, col, m, wood) {
       const g = geo.index ? geo.toNonIndexed() : geo; if (!g.attributes.normal) g.computeVertexNormals(); g.applyMatrix4(m);
-      const P = g.attributes.position.array, N = g.attributes.normal.array, c = new THREE.Color(col), w = wood ? 1 : 0;
+      const P = g.attributes.position.array, N = g.attributes.normal.array, c = new THREE.Color(col), w = wood ? 1 : col === 0xb0866a ? 0.5 : 0;   // 1 wood, 0.5 skin
       for (let i = 0; i < P.length; i += 3) {
         this.p.push(P[i], P[i + 1], P[i + 2]); this.n.push(N[i], N[i + 1], N[i + 2]);
         this.c.push(c.r, c.g, c.b, w); this.u.push(P[i + 2] * 6, (P[i] + P[i + 1]) * 6);

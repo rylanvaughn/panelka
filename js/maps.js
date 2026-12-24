@@ -34,6 +34,10 @@ const Maps = (() => {
       for (let i = 0; i < n; i++) { const a = x0 + dx * i; this.bx(Math.min(a, x1), 0, z0, Math.max(a, x1), H * (i + 1) / n, z1, tex); }
     }
   }
+  // nine rays over a hemisphere, as [tangent, bitangent, normal] parts: six low, three high
+  const AO_DIRS = [], AO_N = 9;
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3, e = 0.42; AO_DIRS.push([Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)]); }
+  for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2 + 1.1, e = 1.05; AO_DIRS.push([Math.cos(a) * Math.cos(e), Math.sin(a) * Math.cos(e), Math.sin(e)]); }
   const NC = { nc: 1 }, DEC = { nc: 1, dec: 1 }, INV = { inv: 1 }, ROUND = { cyl: 'y' };
   const SOD = [1.0, 0.62, 0.26], COOL = [0.72, 0.86, 1.0], WARM = [1.0, 0.8, 0.52], TUBE = [0.74, 0.95, 0.84], RED = [1.0, 0.16, 0.1];
   const E = -Math.PI / 2; // yaw facing +X
@@ -41,7 +45,7 @@ const Maps = (() => {
   const LIST = [
     {
       name: 'ДВОР', en: 'DVOR', sub: 'Panel block courtyard', half: [19, 13], snow: true,
-      sky: [[0.035, 0.045, 0.075], [0.16, 0.11, 0.09]], fog: [[0.075, 0.075, 0.095], 10, 70], amb: [0.085, 0.1, 0.14],
+      sky: [[0.035, 0.045, 0.075], [0.16, 0.11, 0.09]], fog: [[0.075, 0.075, 0.095], 10, 70], amb: [0.085, 0.1, 0.14], sun: [0.62, 0.62, 0.28],
       build(m) {
         m.bx(-25, -1, -13, 25, 0, 13, 'snow');
         m.bx(-19, -0.5, -1.6, 19, 0.02, 1.6, 'asphalt', NC);
@@ -67,6 +71,7 @@ const Maps = (() => {
           m.bx(-11, 0, 3, -7, 2.5, 9, 'metal_g', { top: 'metal_dark' });          // shell garages
           m.prism('z', 2.9, 9.1, [[-11.12, 2.5], [-6.85, 2.5], [-6.85, 2.6], [-11.12, 2.94]], 'metal_dark');
           m.barrel(-11.6, 2.35, 'metal_r'); m.bx(-11.9, 0, 9.3, -11.3, 0.62, 9.9, 'metal_dark', ROUND);
+          m.bx(-13, 0, -1.5, -3.5, 0.014, 1.5, 'ice', DEC); m.bx(-18, 0, 4.5, -12.5, 0.014, 9.5, 'ice', DEC); m.bx(-6, 0, -10, -1, 0.014, -7.6, 'ice', DEC);      // frozen puddles
           m.bx(-19, 0, 1.6, 19, 0.09, 1.76, 'concrete', NC); m.bx(0.9, 0, 1.76, 1.06, 0.09, 13, 'concrete', NC);                                   // kerbs
           m.bx(-13.6, 3.3, -13.0, -12.7, 3.85, -12.62, 'metal_dark', NC); m.bx(4.3, 6.3, -13.0, 5.2, 6.85, -12.62, 'metal_dark', NC);              // window units
           m.bx(-9.9, 0, -11.2, -8.1, 0.13, -10.8, 'concrete', NC);                                                                                 // door step
@@ -97,7 +102,7 @@ const Maps = (() => {
     },
     {
       name: 'ГАРАЖИ', en: 'GARAZHI', sub: 'Garage co-op lanes', half: [18, 12], snow: true,
-      sky: [[0.03, 0.035, 0.06], [0.13, 0.1, 0.1]], fog: [[0.065, 0.065, 0.08], 9, 62], amb: [0.08, 0.09, 0.12],
+      sky: [[0.03, 0.035, 0.06], [0.13, 0.1, 0.1]], fog: [[0.065, 0.065, 0.08], 9, 62], amb: [0.08, 0.09, 0.12], sun: [-0.5, 0.66, 0.36],
       build(m) {
         m.bx(-19, -1, -13, 19, 0, 13, 'asphalt');
         m.bx(-1.25, 0.55, -3, 1.25, 3.05, 3, 'container');                         // container up on blocks
@@ -108,6 +113,7 @@ const Maps = (() => {
           m.bx(-12, 0, -8, -3, 2.8, -3, 'metal_r', { top: 'metal_dark' });          // garage row
           m.prism('x', -12.12, -2.88, [[-8.1, 2.8], [-2.82, 2.8], [-2.82, 2.9], [-8.1, 3.22]], 'metal_dark');
           m.prism('x', -12.12, -6.88, [[2.82, 2.8], [7.6, 2.8], [7.6, 3.22], [2.82, 2.9]], 'metal_dark');
+          m.bx(-12, 0, -2.6, -2.5, 0.014, 2.6, 'ice', DEC); m.bx(-18, 0, -11, -13, 0.014, -5, 'ice', DEC);
           m.bx(-18, 3.3, -12.0, 18, 3.36, -11.94, 'metal_dark', { nc: 1, cyl: 'x' }); m.bx(-18, 3.5, -12.0, 18, 3.54, -11.96, 'metal_dark', { nc: 1, cyl: 'x' });   // cables on the wall
           m.bx(-0.62, 0.62, -3.06, -0.56, 3.0, -3.0, 'metal_dark', { nc: 1, cyl: 'y' }); m.bx(0.56, 0.62, -3.06, 0.62, 3.0, -3.0, 'metal_dark', { nc: 1, cyl: 'y' }); // container lock rods
           m.bx(-0.3, 1.5, -3.08, 0.3, 1.58, -3.0, 'metal_dark', NC);
@@ -162,7 +168,8 @@ const Maps = (() => {
           m.bx(-11.9, 0.3, -3.3, -8.6, 2.4, -3.26, 'kiosk', DEC);
           m.prism('x', -12.1, -8.4, [[-3.3, 2.5], [-3.3, 2.4], [-2.62, 2.16], [-2.62, 2.23]], 'metal_r');                                         // awning
           m.prism('x', -7.1, -3.5, [[-3.5, 2.5], [-3.5, 2.4], [-2.95, 2.2], [-2.95, 2.27]], 'metal_g');
-          m.bx(-13.95, 0, -4.92, -13.45, 0.82, -4.42, 'metal_dark', ROUND);                                                                        // bin
+          m.bx(-13.95, 0, -4.92, -13.45, 0.82, -4.42, 'metal_dark', ROUND);
+          m.bx(-13, 0, -2.6, -6.5, 0.012, 1.4, 'puddle', DEC); m.bx(-4.5, 0, 0.6, -0.5, 0.012, 4.2, 'puddle', DEC);                               // leaks from the ceiling                                                                        // bin
           m.light(-10.2, 1.6, -2.5, WARM, 0.55, 6);
           m.bx(-7, 0, -5, -3.6, 2.5, -3.5, 'metal_r', { top: 'metal_dark' });       // shuttered kiosk
           m.bx(-6.8, 0.2, -3.5, -3.8, 2.3, -3.46, 'shutter', DEC);
@@ -179,7 +186,7 @@ const Maps = (() => {
     },
     {
       name: 'ЗАВОД', en: 'ZAVOD', sub: 'Factory yard and catwalk', half: [19, 13], snow: true,
-      sky: [[0.03, 0.04, 0.06], [0.12, 0.1, 0.11]], fog: [[0.06, 0.065, 0.08], 10, 68], amb: [0.08, 0.09, 0.115],
+      sky: [[0.03, 0.04, 0.06], [0.12, 0.1, 0.11]], fog: [[0.06, 0.065, 0.08], 10, 68], amb: [0.08, 0.09, 0.115], sun: [0.55, 0.6, -0.4],
       build(m) {
         m.bx(-25, -1, -13, 25, 0, 13, 'slab');
         m.bx(-6, 2.5, -1.2, 6, 2.7, 1.2, 'metal_dark');        // catwalk deck
@@ -194,6 +201,7 @@ const Maps = (() => {
           m.bx(-6, 3.56, -1.24, 6, 3.64, -1.06, 'pipe_y', { nc: 1, cyl: 'x' });                                                                    // handrail
           for (const ry of [0.5, 1.5, 2.5]) m.bx(-9.56, ry, 8.44, -7.44, ry + 0.06, 10.56, 'metal_dark', { nc: 1, cyl: 'y' });                     // tank bands
           m.barrel(-12.3, 9.6, 'pipe_y'); m.barrel(-12.9, 10.3, 'metal_r');
+          m.bx(-13.5, 0, 2.5, -7, 0.014, 7.5, 'ice', DEC); m.bx(-5, 0, -10.5, 0.5, 0.014, -5.5, 'ice', DEC);
           m.stairsX(-10.5, -6, -1.2, 1.2, 2.7, 10, 'metal_dark');
           m.bx(-13, 0, -9.2, -7, 2.6, -6.7, 'container');
           m.bx(-4, 0, 5, -1.5, 2.6, 11, 'container');
@@ -276,19 +284,29 @@ const Maps = (() => {
     }
 
     /* ---- lighting ---- */
+    // returns [r, g, b, dx, dy, dz]: the light, and the direction most of it comes from scaled by how directional it is
     bake(px, py, pz, nx, ny, nz) {
-      const A = this.amb, k = 0.8 + 0.2 * ny; let r = A[0] * k, g = A[1] * k, b = A[2] * k;
-      const ox = px + nx * 0.06, oy = py + ny * 0.06, oz = pz + nz * 0.06;
+      const A = this.amb, ox = px + nx * 0.06, oy = py + ny * 0.06, oz = pz + nz * 0.06;
+      // corner darkening: short rays over the hemisphere, the more that hit something the less sky this point sees
+      let tx, ty, tz; if (Math.abs(ny) < 0.9) { const q = Math.hypot(nx, nz) || 1; tx = nz / q; ty = 0; tz = -nx / q; } else { tx = 1; ty = 0; tz = 0; }
+      const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx; let hit = 0;
+      for (let q = 0; q < AO_N; q++) {
+        const D = AO_DIRS[q], dx = nx * D[2] + tx * D[0] + bx * D[1], dy = ny * D[2] + ty * D[0] + by * D[1], dz = nz * D[2] + tz * D[0] + bz * D[1];
+        if (this.blocked(ox, oy, oz, ox + dx * 1.3, oy + dy * 1.3, oz + dz * 1.3, true)) hit++;
+      }
+      const ao = 1 - hit / AO_N * 0.78, k = (0.8 + 0.2 * ny) * ao; let r = A[0] * k, g = A[1] * k, b = A[2] * k;
+      let lum = r * 0.3 + g * 0.59 + b * 0.11, ddx = 0, ddy = 0, ddz = 0; const sk = 0.55 + 0.45 * ao;
       for (const L of this.lights) {
         if (L.i <= 0) continue;
         const dx = L.p[0] - ox, dy = L.p[1] - oy, dz = L.p[2] - oz, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 > L.r * L.r) continue;
         const d = Math.sqrt(d2), ndl = (nx * dx + ny * dy + nz * dz) / d;
         if (ndl <= 0.02 || this.blocked(ox, oy, oz, L.p[0], L.p[1], L.p[2], true)) continue;
-        let att = 1 - d / L.r; att *= att; const w = L.i * att * (ndl * 0.85 + 0.15);
+        let att = 1 - d / L.r; att *= att; const w = L.i * att * (ndl * 0.85 + 0.15) * sk;
         r += L.c[0] * w; g += L.c[1] * w; b += L.c[2] * w;
+        const lw = (L.c[0] * 0.3 + L.c[1] * 0.59 + L.c[2] * 0.11) * w; lum += lw; ddx += dx / d * lw; ddy += dy / d * lw; ddz += dz / d * lw;
       }
-      return [r, g, b];
+      return [r, g, b, ddx / lum, ddy / lum, ddz / lum];
     }
     // light arriving at a point, for guns and players
     lightAt(x, y, z, out) {
@@ -311,7 +329,7 @@ const Maps = (() => {
     }
     buildMesh(matFor) {
       const groups = {}, H = this.def.half;
-      const grp = (n) => groups[n] || (groups[n] = { p: [], n: [], u: [], b: [], i: [] });
+      const grp = (n) => groups[n] || (groups[n] = { p: [], n: [], u: [], b: [], d: [], i: [] });
       for (const b of this.boxes) {
         const size = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
         if (b.inv) continue;
@@ -346,7 +364,7 @@ const Maps = (() => {
             else { U = P[0] / T.tile[0]; V = P[2] / T.tile[1]; }
             G.u.push(U, V);
             const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], nrm[0], nrm[1], nrm[2]);
-            G.b.push(L[0], L[1], L[2]);
+            G.b.push(L[0], L[1], L[2]); G.d.push(L[3] || 0, L[4] || 0, L[5] || 0);
           }
           const flip = a === 2 ? s < 0 : s > 0, W = nu + 1;
           for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
@@ -363,8 +381,9 @@ const Maps = (() => {
         g.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(G.u, 2));
         g.setAttribute('bake', new THREE.Float32BufferAttribute(G.b, 3));
+        g.setAttribute('bdir', new THREE.Float32BufferAttribute(G.d, 3));
         g.setIndex(G.i); verts += G.p.length / 3;
-        const mesh = new THREE.Mesh(g, matFor(n)); mesh.frustumCulled = false; root.add(mesh);
+        const mesh = new THREE.Mesh(g, matFor(n)); mesh.frustumCulled = false; mesh.userData.tex = n; root.add(mesh);
       }
       this.verts = verts;
       return root;
@@ -374,7 +393,7 @@ const Maps = (() => {
     prismMesh(b, grp) {
       const { axis, a0, a1, pts } = b.prism, ax = axis === 'x' ? 0 : 2, ux = ax === 0 ? 2 : 0, T = Assets.tex(b.tex), G = grp(b.tex), n = pts.length;
       let cu = 0, cy = 0; for (const q of pts) { cu += q[0] / n; cy += q[1] / n; }
-      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); };
+      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); G.d.push(L[3] || 0, L[4] || 0, L[5] || 0); };
       const nl = Math.max(1, Math.min(48, Math.ceil((a1 - a0) / CELL))); let per = 0;
       for (let i = 0; i < n; i++) {
         const p = pts[i], q = pts[(i + 1) % n], du = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(du, dy) || 1e-6;
@@ -401,7 +420,7 @@ const Maps = (() => {
       const a = 'xyz'.indexOf(b.cyl), p = (a + 1) % 3, q = (a + 2) % 3, n = size[p] < 0.3 ? 12 : 24;
       const cp = (b.min[p] + b.max[p]) / 2, cq = (b.min[q] + b.max[q]) / 2, rp = size[p] / 2, rq = size[q] / 2;
       const T = Assets.tex(b.tex), G = grp(b.tex), nl = Math.max(1, Math.min(48, Math.ceil(size[a] / CELL))), base = G.p.length / 3, circ = Math.PI * (rp + rq);
-      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); };
+      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); G.d.push(L[3] || 0, L[4] || 0, L[5] || 0); };
       for (let j = 0; j <= nl; j++) for (let i = 0; i <= n; i++) {
         const th = i / n * Math.PI * 2, P = [0, 0, 0], N = [0, 0, 0];
         P[a] = b.min[a] + size[a] * j / nl; P[p] = cp + rp * Math.cos(th); P[q] = cq + rq * Math.sin(th); N[p] = Math.cos(th); N[q] = Math.sin(th);

@@ -167,6 +167,7 @@ claude-header{display:block;margin-bottom:10px}
     <div class="field"><label for="fov">Field of view <span class="v" id="fovV"></span></label><input id="fov" type="range" min="70" max="110" step="1"></div>
     <div class="field"><label for="bright">Brightness <span class="v" id="brightV"></span></label><input id="bright" type="range" min="0.6" max="1.6" step="0.05"></div>
     <div class="field"><label for="vol">Volume <span class="v" id="volV"></span></label><input id="vol" type="range" min="0" max="1" step="0.05"></div>
+    <div class="field"><label>Graphics</label><div class="seg" id="gfx"><button data-i="1">High · shadows, fog, reflections</button><button data-i="0">Low · fastest</button></div></div>
     <div class="field"><label>Render height</label><div class="seg" id="res"><button data-i="480">480p</button><button data-i="720">720p</button><button data-i="1080">1080p</button><button data-i="0">Native</button></div></div>
   </div>
 </div>
@@ -180,6 +181,7 @@ claude-header{display:block;margin-bottom:10px}
     <div class="seg" id="pcls" style="margin-bottom:16px"><button data-i="0">AK</button><button data-i="1">Uzi</button><button data-i="2">Kar98k</button><button data-i="3">M4</button></div>
     <div class="field"><label for="sens2">Mouse sensitivity <span class="v" id="sens2V"></span></label><input id="sens2" type="range" min="0.2" max="10" step="0.05"></div>
     <div class="seg" id="raw2" style="margin-bottom:16px"><button data-i="1">Raw mouse</button><button data-i="0">System mouse</button></div>
+    <div class="seg" id="gfx2" style="margin-bottom:16px"><button data-i="1">High graphics</button><button data-i="0">Low graphics</button></div>
     <button class="btn alt" id="btnQuit">Quit to menu</button>
   </div>
 </div>
@@ -189,7 +191,7 @@ claude-header{display:block;margin-bottom:10px}
 
 <script>
 // The hosted copy checks for a newer build on load and whenever you come back to the tab, and reloads itself if there is one.
-window.PANELKA_BUILD = 1798137247;
+window.PANELKA_BUILD = 1798137998;
 (function () {
   if (!window.PANELKA_BUILD) return;
   function check() {
@@ -201,12 +203,12 @@ window.PANELKA_BUILD = 1798137247;
   check(); document.addEventListener('visibilitychange', function () { if (!document.hidden) check(); }); setInterval(check, 45000);
 })();
 </script>
-<script src="three.min.js?v=1798137247"></script>
-<script src="js/assets.js?v=1798137247"></script>
-<script src="js/models.js?v=1798137247"></script>
-<script src="js/maps.js?v=1798137247"></script>
-<script src="peerjs.min.js?v=1798137247"></script>
-<script src="js/net.js?v=1798137247"></script>
-<script src="js/game.js?v=1798137247"></script>
+<script src="three.min.js?v=1798137998"></script>
+<script src="js/assets.js?v=1798137998"></script>
+<script src="js/models.js?v=1798137998"></script>
+<script src="js/maps.js?v=1798137998"></script>
+<script src="peerjs.min.js?v=1798137998"></script>
+<script src="js/net.js?v=1798137998"></script>
+<script src="js/game.js?v=1798137998"></script>
 </body>
 </html>

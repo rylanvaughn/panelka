@@ -193,6 +193,9 @@ const Assets = (() => {
     wood: { s: [32, 32], tile: [1, 1], d(g, w, h, r) { fill(g, w, h, '#5a4630'); for (let y = 0; y < h; y += 8) { g.fillStyle = '#3a2c1c'; g.fillRect(0, y, w, 1); } speck(g, w, h, r, 300, ['#6b543a', '#46351f'], 0.5); } },
     car: { s: [32, 32], tile: [1.2, 1.2], d(g, w, h, r) { fill(g, w, h, '#6a211d'); speck(g, w, h, r, 260, ['#4a1613', '#7c2a25', '#3a2a22'], 0.5); g.fillStyle = '#3d1210'; g.fillRect(0, 0, w, 2); g.fillStyle = '#8a8d90'; g.fillRect(0, 26, w, 2); } },
     glass: { s: [16, 16], tile: [1, 1], d(g, w, h, r) { fill(g, w, h, '#0d1218'); g.fillStyle = '#1b2633'; g.fillRect(2, 0, 3, h); g.fillStyle = '#05070a'; g.fillRect(0, 0, w, 1); g.fillRect(0, 0, 1, h); } },
+    ice: { s: [64, 64], tile: [2.5, 2.5], d(g, w, h, r) { fill(g, w, h, '#202020'); speck(g, w, h, r, 260, ['#6a6a6a', '#8c8c8c', '#3c3c3c'], 1);
+      g.strokeStyle = '#bdbdbd'; g.lineWidth = 0.5; for (let i = 0; i < 7; i++) { g.beginPath(); let x = r() * w, y = r() * h; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (r() - 0.5) * 26; y += (r() - 0.5) * 26; g.lineTo(x, y); } g.stroke(); } } },
+    puddle: { s: [16, 16], tile: [2, 2], d(g, w, h, r) { fill(g, w, h, '#050505'); } },
     door: { s: [48, 96], d(g, w, h, r) {
       fill(g, w, h, '#45382d'); speck(g, w, h, r, 500, ['#33291f', '#52443a', '#5a3a22'], 0.5);
       g.strokeStyle = '#2a211a'; g.lineWidth = 1; g.strokeRect(1.5, 1.5, w - 3, h - 3); g.strokeRect(6.5, 8.5, w - 13, 34); g.strokeRect(6.5, 50.5, w - 13, 38);
@@ -285,12 +288,12 @@ const Assets = (() => {
         const c = this.ctx = ctx || new AC(), sr = c.sampleRate;
         const lim = c.createDynamicsCompressor(); lim.threshold.value = -5; lim.knee.value = 4; lim.ratio.value = 14; lim.attack.value = 0.002; lim.release.value = 0.11;
         // a last soft clip so stacked transients round off instead of crackling
-        const clip = c.createWaveShaper(), cc = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cc[i] = Math.tanh(x * 1.5) / Math.tanh(1.5) * 0.9; }
+        const clip = c.createWaveShaper(), cc = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cc[i] = Math.tanh(x * 1.5) / Math.tanh(1.5) * 0.86; }
         clip.curve = cc; clip.oversample = '2x';
         this.out = c.createGain(); this.out.gain.value = this.vol; this.out.connect(lim); lim.connect(clip); clip.connect(c.destination);
         const comp = c.createDynamicsCompressor(); comp.threshold.value = -17; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.17;
         this.sfx = c.createGain(); this.sfx.connect(comp); comp.connect(this.out);
-        const ws = c.createWaveShaper(), cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 2.2) / Math.tanh(2.2); }
+        const ws = c.createWaveShaper(), cv = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.tanh(x * 3.6) / Math.tanh(3.6); }
         ws.curve = cv; ws.oversample = '2x';
         this.gun = c.createGain(); this.gun.gain.value = 0.9; this.gun.connect(ws); ws.connect(this.sfx);
         this.hitBus = c.createGain(); this.hitBus.gain.value = 1; this.hitBus.connect(this.out);
@@ -345,17 +348,25 @@ const Assets = (() => {
       if (!R) { if (id === 'knife') this._n(this._bus(pan), 0, 0.17, 'bandpass', 2600, 700, 2, 0.4 * k, 0.03); return; }
       const far = Math.min(1, dist / 30), v = 0.94 + Math.random() * 0.12;
       const b = this._bus(pan, this.gun, R.rev * (0.8 + far * 0.9) * (this.indoor ? 1.5 : 1));
-      this._n(b, 0, R.crack[0], 'highpass', R.crack[1] * v, R.crack[1] * 0.7, 0.7, R.crack[2] * k * (1 - far * 0.75));
-      this._n(b, 0, R.body[0], 'lowpass', R.body[1] * v * (1 - far * 0.6), R.body[2], 0.9, R.body[3] * k, 0.002);
+      const near = 1 - far * 0.75;
+      this._n(b, 0, 0.011, 'highpass', 5200, 3200, 0.7, R.crack[2] * 1.9 * k * near);                          // the first hard tick of the report
+      this._n(b, 0, R.crack[0], 'highpass', R.crack[1] * v, R.crack[1] * 0.7, 0.7, R.crack[2] * 1.4 * k * near);
+      this._n(b, 0, R.body[0], 'lowpass', R.body[1] * 1.25 * v * (1 - far * 0.6), R.body[2], 1.1, R.body[3] * 1.1 * k);
       this._o(b, 0, R.thump[0], R.thump[1] * v, R.thump[2], 'sine', R.thump[3] * k);
+      this._o(b, 0, R.thump[0] * 0.45, R.thump[1] * 2.7 * v, R.thump[2] * 2.2, 'square', R.thump[3] * 0.22 * k * near);   // gritty mid punch
       this._n(b, 0.004, R.bark[0], 'bandpass', R.bark[1] * v, R.bark[1] * 0.55, R.bark[2], R.bark[3] * k);
       if (R.slap && dist < 40) this._n(b, R.slap[0], R.slap[1], 'bandpass', 900, 350, 0.8, R.slap[2] * k, 0.02);
-      if (R.act && dist < 6) this.mech(R.act, 0.55 * k, pan, R.actAt);
+      if (R.act && dist < 8) this.mech(R.act, 0.85 * k, pan, R.actAt);
     },
     // gun handling: bolts, magazines, slides and shells
     mech(kind, gain, pan, at) {
-      if (!this.ctx) return; const g = (gain == null ? 0.7 : gain) * 1.9, b = this._bus(pan, this.sfx, 0.07), t = at || 0;
-      const clack = (dt, f, amp, dur) => { this._n(b, t + dt, dur || 0.03, 'bandpass', f, f * 0.7, 4, amp * g); this._o(b, t + dt, (dur || 0.03) * 0.8, f * 0.52, f * 0.5, 'square', amp * g * 0.16); };
+      if (!this.ctx) return; const g = (gain == null ? 0.7 : gain) * 2.3, b = this._bus(pan, this.sfx, 0.1), t = at || 0;
+      // steel on steel: a noise tick plus a stack of partials that are not in tune with each other, which is what makes metal sound like metal
+      const clack = (dt, f, amp, dur) => {
+        const d = dur || 0.03; this._n(b, t + dt, d, 'bandpass', f, f * 0.7, 4, amp * g); this._n(b, t + dt, 0.006, 'highpass', 6000, 4000, 0.7, amp * g * 0.8);
+        const PR = [1, 1.483, 2.07, 2.61, 3.39, 4.12];
+        for (let i = 0; i < PR.length; i++) { const pf = f * 0.62 * PR[i] * (0.985 + Math.random() * 0.03); if (pf < 9000) this._o(b, t + dt, d * (3.4 - i * 0.4), pf, pf * 0.992, i ? 'sine' : 'triangle', amp * g * 0.2 / (1 + i * 0.55)); }
+      };
       const ring = (dt, f, amp, dur) => this._o(b, t + dt, dur || 0.09, f, f * 0.985, 'sine', amp * g);
       const thunk = (dt, f, amp, dur) => this._n(b, t + dt, dur || 0.06, 'lowpass', f, f * 0.4, 0.8, amp * g);
       const scrape = (dt, dur, f, amp) => this._n(b, t + dt, dur, 'bandpass', f, f * 1.25, 1.5, amp * g, dur * 0.4);
@@ -382,7 +393,7 @@ const Assets = (() => {
     casing(hull, at) {
       if (!this.ctx) return; const b = this._bus((Math.random() - 0.3) * 0.6, this.sfx, 0.12), t = at || 0;
       if (hull) { for (let i = 0; i < 2; i++) { const f = 780 + Math.random() * 260; this._o(b, t + i * 0.11, 0.05, f, f * 0.8, 'triangle', 0.1 / (i + 1)); this._n(b, t + i * 0.11, 0.03, 'bandpass', 1400, 900, 2, 0.08 / (i + 1)); } }
-      else for (let i = 0; i < 3; i++) { const f = 4300 + Math.random() * 2600; this._o(b, t + i * (0.06 + Math.random() * 0.05), 0.06, f, f * 0.97, 'sine', 0.05 / (i + 1)); }
+      else for (let i = 0; i < 3; i++) { const f = 4300 + Math.random() * 2600; this._o(b, t + i * (0.06 + Math.random() * 0.05), 0.07, f, f * 0.97, 'sine', 0.09 / (i + 1)); this._o(b, t + i * 0.07, 0.05, f * 1.47, f * 1.44, 'sine', 0.04 / (i + 1)); }
     },
     click(f, gain, at) { this.noise(0.045, 'bandpass', f, f * 0.8, 5, gain || 0.5, 0, at); this.tone(f * 0.45, f * 0.4, 0.03, 'square', (gain || 0.5) * 0.25, 0, at); },
     step(dist, pan) { const k = 1 / (1 + (dist || 0) * 0.25); this.noise(0.07, 'lowpass', 340 + Math.random() * 160, 120, 0.7, 0.3 * k, pan); },
