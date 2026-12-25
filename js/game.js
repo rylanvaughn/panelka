@@ -176,8 +176,13 @@ uniform sampler2D map; uniform vec3 uLight, uKey, uMul, uAmb, uEye, uAdd; unifor
 varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
 void main(){ vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 t = texture2D(map, vUv).rgb;
   float gr = texture2D(map, vec2(vUv.x * 0.1, vUv.y * 1.6)).g;                       // stretched noise reads as wood grain
-  float wood = step(0.75, vT.a), skin = step(0.25, vT.a) * (1.0 - wood);
+  // what the surface is made of
+  float wood = step(0.9, vT.a), poly = step(0.65, vT.a) * (1.0 - wood), skin = step(0.4, vT.a) * step(vT.a, 0.6), cloth = step(0.15, vT.a) * step(vT.a, 0.36), camo = step(0.27, vT.a) * step(vT.a, 0.36), steel = 1.0 - min(1.0, wood + poly + skin + cloth);
   vec3 alb = vT.rgb * uMul * mix(t * 1.1, vec3(0.5 + (gr - 0.6) * 1.6), wood); vec3 c;
+  float n1 = fbm(vO * 13.0), n2 = fbm(vO.zxy * 19.0 + 4.0), wear = smoothstep(0.6, 0.78, fbm(vO * 34.0 + 2.0)) * steel;
+  alb = mix(alb, alb * vec3(0.5, 0.56, 0.42), smoothstep(0.5, 0.53, n1) * camo); alb = mix(alb, alb * vec3(1.45, 1.3, 0.95), smoothstep(0.57, 0.6, n2) * camo); alb = mix(alb, alb * vec3(0.3, 0.26, 0.2), smoothstep(0.66, 0.69, n1 * 0.5 + n2 * 0.5) * camo);   // three colour camouflage
+  alb = mix(alb, alb * 1.7 + 0.02, wear * 0.45);                                                                      // bluing rubbed through to bare steel
+  alb *= 1.0 + (n2 - 0.5) * 0.3 * skin; alb = mix(alb, alb * vec3(1.06, 0.9, 0.86), smoothstep(0.5, 0.7, n1) * skin * 0.5);   // skin is never one flat colour
   if (uHQ < 0.5) {
     float k = 0.5 + 0.5 * max(dot(n, uKey), 0.0) + 0.12 * max(n.y, 0.0);
     float sp = pow(max(dot(n, normalize(uKey + vec3(0.0, 0.25, 1.0))), 0.0), 22.0) * (0.35 - 0.25 * wood);
@@ -185,15 +190,16 @@ void main(){ vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : norma
   } else {
     // lit by the same lamps, moon and fire as the world, so a gun or a figure darkens when it steps into shadow
     vec3 ng = n, V = normalize(uEye - vW); float nz = fbm(vO * 150.0), jit = ign(gl_FragCoord.xy);
-    n = bumpN(n, vW, nz * 0.0004 + gr * 0.0012 * wood, 1.0 - skin * 0.75);
-    float rough = clamp(mix(mix(0.38, 0.72, wood), 0.5, skin) + (nz - 0.5) * 0.3, 0.08, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
+    float wv = vnoise(vO * 520.0);                                                                                    // cloth weave, polymer stipple
+    n = bumpN(n, vW, nz * 0.0004 * steel + gr * 0.0012 * wood + wv * (0.0007 * cloth + 0.00035 * poly), 1.0 - skin * 0.75);
+    float rough = clamp(steel * (0.36 - wear * 0.16) + wood * 0.5 + skin * 0.66 + cloth * 0.93 + poly * 0.6 + (nz - 0.5) * 0.3 * (1.0 - cloth), 0.08, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
     vec3 dif, spc; lamps(vW, n, ng, V, shin, skin * 0.8, jit, dif, spc);
     vec3 l = uAmb * (0.75 + 0.35 * n.y) + uAdd + dif + dyn(vW, n) * uDynK, sp = spc * sk * 2.4 + dynSpec(vW, n, V, shin) * sk * uDynK + uAdd * pow(max(dot(n, normalize(vec3(0.2, 0.6, 0.5) + V)), 0.0), shin) * sk;
     float sh = 0.0;
     if (sunCol.g > 0.0) { sh = sunShadow(vW, ng, jit); l += sunCol * max(dot(n, sunDir), 0.0) * sh; sp += sunCol * sh * pow(max(dot(n, normalize(sunDir + V)), 0.0), shin) * sk * 2.5; }
     vec3 bleed = vec3(0.9, 0.22, 0.12) * skin; l += dif * bleed * 0.35;                                                   // skin scatters a little red
     float F = pow(1.0 - max(dot(n, V), 0.0), 3.0);
-    c = alb * l * 2.0 + sp + (uAmb * 1.4 + dif * 0.5 + sunCol * sh * 1.6 + uAdd) * F * (0.16 + 0.3 * sk + 0.25 * skin);
+    c = alb * l * 2.0 + sp + (uAmb * 1.4 + dif * 0.5 + sunCol * sh * 1.6 + uAdd) * F * (0.16 + 0.3 * sk + 0.1 * skin + 0.22 * cloth);
   }
   gl_FragColor = vec4(mix(c, fogged(c, vD), uFogK), 1.0); }`;
   // glass, ice and standing water: draw what is behind them, bent by the surface, then add what they mirror

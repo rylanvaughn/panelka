@@ -7,12 +7,14 @@ const Models = (() => {
   const RX = a => new M4().makeRotationX(a), RY = a => new M4().makeRotationY(a);
   const TRS = (p, r) => new M4().compose(new V3(p[0], p[1], p[2]), new THREE.Quaternion().setFromEuler(new THREE.Euler(r[0], r[1], r[2], 'YXZ')), new V3(1, 1, 1));
 
-  // Mesh builder: merges primitives into one geometry. tint.a marks wood so the shader can add grain.
+  // What each colour is made of, carried to the shader in tint.a: 0 steel, 0.2 webbing, 0.3 camouflage cloth, 0.5 skin, 0.75 polymer or rubber, 1 wood.
+  const MATID = new Map();
+  // Mesh builder: merges primitives into one geometry.
   class MB {
     constructor() { this.p = []; this.n = []; this.c = []; this.u = []; }
     addM(geo, col, m, wood) {
       const g = geo.index ? geo.toNonIndexed() : geo; if (!g.attributes.normal) g.computeVertexNormals(); g.applyMatrix4(m);
-      const P = g.attributes.position.array, N = g.attributes.normal.array, c = new THREE.Color(col), w = wood ? 1 : col === 0xb0866a ? 0.5 : 0;   // 1 wood, 0.5 skin
+      const P = g.attributes.position.array, N = g.attributes.normal.array, c = new THREE.Color(col), w = wood ? 1 : (MATID.get(col) || 0);
       for (let i = 0; i < P.length; i += 3) {
         this.p.push(P[i], P[i + 1], P[i + 2]); this.n.push(N[i], N[i + 1], N[i + 2]);
         this.c.push(c.r, c.g, c.b, w); this.u.push(P[i + 2] * 6, (P[i] + P[i + 1]) * 6);
@@ -50,7 +52,9 @@ const Models = (() => {
   }
 
   const C = { metal: 0x2e3134, metal2: 0x44484c, blued: 0x22262b, wood: 0x4c3019, wood2: 0x583a1f, poly: 0x1d1e20, poly2: 0x2a2b2d, steel: 0x8e949a, glove: 0x18191a, pad: 0x2c2d2f,
-    skin: 0xb0866a, sleeve: 0x30362a, cuff: 0x22261d, bake: 0x4a2416, rubber: 0x141414, glass: 0x0c1420, bottle: 0x24482a, label: 0xb9b08a, rag: 0xbdb7a4, park: 0x3a3d41 };
+    skin: 0xa07a62, nail: 0xb8968a, sleeve: 0x4a5138, cuff: 0x3d432f, bake: 0x4a2416, rubber: 0x141414, glass: 0x0c1420, bottle: 0x24482a, label: 0xb9b08a, rag: 0xbdb7a4, park: 0x3a3d41,
+    crease: 0x7a5a49, sling: 0x2b2e22, shell: 0x8a1c16, brass: 0xb08a3a, watch: 0x101113, dial: 0x9fb4a0 };
+  for (const [k, v] of [['skin', 0.5], ['nail', 0.5], ['crease', 0.5], ['sleeve', 0.3], ['cuff', 0.3], ['glove', 0.2], ['pad', 0.75], ['rag', 0.2], ['sling', 0.2], ['poly', 0.75], ['poly2', 0.75], ['rubber', 0.75], ['bake', 0.75], ['shell', 0.75], ['watch', 0.75]]) MATID.set(C[k], v);
 
   /* Weapon table. Angles in degrees, distances in metres, times in seconds.
      vHip/vAds: viewmodel offsets from the camera. fall: [start, end, multiplier at end]. */
@@ -79,39 +83,53 @@ const Models = (() => {
   const KNIFE = 4, PISTOL = 5, MOLOTOV = 6;
 
   /* A hand in its own frame: fingers along -Z, back of the hand +Y, palm -Y, thumb on the x = side edge.
-     curl: three joint angles; idx: curl multiplier for the index finger (kept straighter on the trigger). */
-  function hand(mb, M, side, curl, idx, thumb) {
-    const g1 = new THREE.SphereGeometry(1, 10, 8); g1.scale(0.041, 0.019, 0.048); mb.addM(g1, C.glove, M.clone());
-    const g2 = new THREE.SphereGeometry(1, 8, 6); g2.scale(0.036, 0.012, 0.03); mb.addM(g2, C.pad, M.clone().multiply(T(0, 0.012, -0.006)));
-    const fx = [-0.0285, -0.0095, 0.0095, 0.0285], L = [[0.036, 0.024, 0.02], [0.04, 0.027, 0.021], [0.037, 0.025, 0.02], [0.03, 0.02, 0.017]];
+     Fingerless gloves: the glove covers the palm and the first joint, skin and nails show past it.
+     curl: three joint angles; idx: curl multiplier for the index finger (kept straighter on the trigger). q: radial detail. */
+  function hand(mb, M, side, curl, idx, thumb, q) {
+    q = q || 10; const sp = (rx, ry, rz, col, mm, d) => { const g = new THREE.SphereGeometry(1, d || q, Math.max(5, (d || q) - 2)); g.scale(rx, ry, rz); mb.addM(g, col, mm); };
+    sp(0.042, 0.0185, 0.047, C.glove, M.clone().multiply(T(0, 0, -0.002)));                                   // back of the hand
+    sp(0.038, 0.017, 0.03, C.glove, M.clone().multiply(T(0, -0.004, 0.026)));                                 // heel of the palm
+    sp(0.021, 0.017, 0.027, C.glove, M.clone().multiply(T(side * 0.023, -0.012, 0.012)));                     // thumb muscle
+    sp(0.034, 0.0075, 0.026, C.pad, M.clone().multiply(T(0, 0.0165, -0.004)));                                // knuckle guard plate
+    mb.addM(new THREE.BoxGeometry(0.07, 0.012, 0.016), C.pad, M.clone().multiply(T(0, 0.012, 0.04)));         // wrist strap
+    const fx = [-0.0285, -0.0095, 0.0095, 0.0285], L = [[0.037, 0.024, 0.021], [0.041, 0.027, 0.022], [0.038, 0.025, 0.021], [0.03, 0.02, 0.018]];
     for (let i = 0; i < 4; i++) {
       const k = side > 0 ? 3 - i : i, mul = k === 0 ? idx : 1 + k * 0.05;       // k = 0 is the index finger, nearest the thumb
-      let m = M.clone().multiply(T(fx[i], -0.002, -0.04));
-      mb.addM(new THREE.SphereGeometry(0.0105, 6, 5), C.pad, m.clone().multiply(T(0, 0.004, 0)));
+      let m = M.clone().multiply(T(fx[i], -0.003, -0.041)).multiply(RY((1.5 - i) * 0.045));
+      sp(0.0112, 0.0095, 0.0112, C.pad, m.clone().multiply(T(0, 0.0045, 0.002)), 7);                          // knuckle
       for (let s = 0; s < 3; s++) {
-        m = m.multiply(RX(-curl[s] * mul)); const len = L[k][s], r = 0.0095 - s * 0.0011;
-        const cg = new THREE.CylinderGeometry(r * 0.88, r, len, 7); cg.rotateX(-PI / 2); cg.translate(0, 0, -len / 2);
-        mb.addM(cg, s === 0 ? C.glove : C.skin, m.clone());
+        m = m.multiply(RX(-curl[s] * mul)); const len = L[k][s] * 1.07, r = (0.0086 - s * 0.0009) * (k === 3 ? 0.9 : 1), col = s === 0 ? C.glove : C.skin;
+        sp(r, r, r, col, m.clone(), 7);                                                                       // joint, so a bent finger stays round
+        if (s) { const cr = new THREE.CylinderGeometry(r * 1.03, r * 1.03, 0.0022, q); cr.rotateX(-PI / 2); mb.addM(cr, C.crease, m.clone().multiply(T(0, 0, -0.003))); }
+        const cg = new THREE.CylinderGeometry(r * 0.9, r, len, q); cg.rotateX(-PI / 2); cg.translate(0, 0, -len / 2); mb.addM(cg, col, m.clone());
+        if (s === 0) { const hem = new THREE.CylinderGeometry(r * 1.1, r * 1.1, 0.004, q); hem.rotateX(-PI / 2); mb.addM(hem, C.pad, m.clone().multiply(T(0, 0, -len + 0.003))); }   // glove hem
+        if (s === 2) { sp(r * 0.72, r * 0.2, len * 0.36, C.nail, m.clone().multiply(T(0, r * 0.68, -len * 0.66)), 6); }
         m = m.multiply(T(0, 0, -len));
-        if (s === 2) mb.addM(new THREE.SphereGeometry(r * 0.88, 6, 5), C.skin, m.clone());
+        if (s === 2) sp(r * 0.9, r * 0.82, r * 0.95, C.skin, m.clone(), 7);
       }
     }
     const th = thumb || [0.75, 0.25, 0.4];
-    let m = M.clone().multiply(T(side * 0.034, -0.006, 0.012)).multiply(RY(-side * th[0])).multiply(RX(-th[1]));
-    for (let s = 0; s < 2; s++) {
-      const len = s ? 0.027 : 0.036, r = 0.0115 - s * 0.0015;
-      const cg = new THREE.CylinderGeometry(r * 0.85, r, len, 7); cg.rotateX(-PI / 2); cg.translate(0, 0, -len / 2);
-      mb.addM(cg, s ? C.skin : C.glove, m.clone()); m = m.multiply(T(0, 0, -len));
-      if (!s) m = m.multiply(RY(side * 0.35)).multiply(RX(-th[2]));
-      else mb.addM(new THREE.SphereGeometry(r * 0.85, 6, 5), C.skin, m.clone());
+    let m = M.clone().multiply(T(side * 0.03, -0.008, 0.02)).multiply(RY(-side * th[0])).multiply(RX(-th[1]));
+    for (let s = 0; s < 3; s++) {
+      const len = [0.03, 0.031, 0.027][s], r = 0.0116 - s * 0.0012, col = s === 0 ? C.glove : C.skin;
+      sp(r, r, r, col, m.clone(), 7);
+      const cg = new THREE.CylinderGeometry(r * 0.9, r, len, q); cg.rotateX(-PI / 2); cg.translate(0, 0, -len / 2); mb.addM(cg, col, m.clone());
+      if (s === 2) sp(r * 0.72, r * 0.2, len * 0.36, C.nail, m.clone().multiply(T(0, r * 0.66, -len * 0.62)), 6);
+      m = m.multiply(T(0, 0, -len));
+      if (s === 0) m = m.multiply(RY(side * 0.3)).multiply(RX(-th[2] * 0.6)); else if (s === 1) m = m.multiply(RX(-th[2])); else sp(r * 0.9, r * 0.82, r * 0.95, C.skin, m.clone(), 7);
     }
   }
-  // hand plus a tapered sleeve running back to the elbow
-  function arm(mb, pos, rot, side, curl, idx, elbow, thumb) {
-    const M = TRS(pos, rot); hand(mb, M, side, curl, idx, thumb);
-    const w = new V3(0, 0.002, 0.05).applyMatrix4(M), w2 = new V3(0, 0.002, 0.025).applyMatrix4(M);
-    mb.limb([w2.x, w2.y, w2.z], [w.x, w.y, w.z], 0.03, 0.033, C.cuff, 10);
-    mb.limb([w.x, w.y, w.z], elbow, 0.034, 0.052, C.sleeve, 12);
+  // hand, bare wrist, rolled cuff and a sleeve running back to the elbow; the left wrist wears a watch
+  function arm(mb, pos, rot, side, curl, idx, elbow, thumb, q) {
+    const M = pos.isMatrix4 ? pos : TRS(pos, rot); hand(mb, M, side, curl, idx, thumb, q);
+    const at = (z, y) => { const v = new V3(0, y || 0.001, z).applyMatrix4(M); return [v.x, v.y, v.z]; }, sc = new V3().setFromMatrixScale(M).x;
+    const w0 = at(0.03), w1 = at(0.075), w2 = at(0.09), w3 = at(0.108);
+    mb.limb(w0, w1, 0.027 * sc, 0.03 * sc, C.skin, 12);                                                       // wrist
+    if (side > 0) { mb.limb(at(0.05), at(0.064), 0.031 * sc, 0.031 * sc, C.watch, 12); const f = new V3(0, 0.031, 0.057).applyMatrix4(M); mb.addM(new THREE.CylinderGeometry(0.017 * sc, 0.017 * sc, 0.008 * sc, 12), C.watch, M.clone().setPosition(f)); f.set(0, 0.0355, 0.057).applyMatrix4(M); mb.addM(new THREE.CylinderGeometry(0.0135 * sc, 0.0135 * sc, 0.003 * sc, 12), C.dial, M.clone().setPosition(f)); }
+    mb.limb(w1, w2, 0.035 * sc, 0.037 * sc, C.cuff, 14).limb(w2, w3, 0.039 * sc, 0.038 * sc, C.cuff, 14);     // rolled cuff, two turns
+    mb.limb(w3, elbow, 0.036 * sc, 0.054 * sc, C.sleeve, 14);
+    const E = new V3(elbow[0], elbow[1], elbow[2]), W = new V3(w3[0], w3[1], w3[2]), d = E.clone().sub(W), len = d.length(), qd = new THREE.Quaternion().setFromUnitVectors(new V3(0, 0, 1), d.clone().normalize());
+    for (const [t, r] of [[0.3, 0.043], [0.52, 0.048], [0.72, 0.052]]) mb.addM(new THREE.TorusGeometry(r * sc, 0.0028 * sc, 5, 14), C.cuff, new M4().compose(W.clone().addScaledVector(d, t), qd, new V3(1, 1, 1)));   // cloth folds
   }
   const R_GRIP = [-0.3, 0, -PI / 2], L_UNDER = [0, -PI / 2, PI];
 
@@ -136,11 +154,23 @@ const Models = (() => {
         .prof([[0.07, 0.042], [0.07, 0.002], [0.285, -0.072], [0.302, -0.072], [0.302, 0.026], [0.285, 0.032]], 0.036, C.wood, 0, 0.009, true)  // stock
         .box(0.038, 0.1, 0.006, C.metal2, 0, -0.023, 0.305)
         .box(0.003, 0.012, 0.11, C.metal2, 0.0215, 0.012, -0.06).cyl(0.005, 0.028, C.metal2, 0.03, 0.036, -0.08, 0, 0, PI / 2);                // selector, charging handle
+      for (let i = 0; i < 5; i++) b.box(0.034, 0.004, 0.007, C.metal, 0, 0.0645, 0.04 - i * 0.042);                                              // dust cover ribs
+      for (const [ry, rz] of [[0.032, -0.15], [0.006, -0.172], [0.03, 0.045], [0.006, 0.02], [0.02, -0.11]]) b.cyl(0.0032, 0.0424, C.steel, 0, ry, rz, 0, 0, PI / 2);   // trunnion and axis pins
+      b.box(0.05, 0.007, 0.026, C.blued, 0, 0.012, -0.25).box(0.05, 0.007, 0.026, C.blued, 0, 0.012, -0.31)                                      // handguard vents
+        .cyl(0.0215, 0.009, C.metal, 0, 0.05, -0.214).cyl(0.0215, 0.009, C.metal, 0, 0.05, -0.366)                                              // handguard retainers
+        .box(0.012, 0.004, 0.07, C.metal2, 0, 0.0725, -0.2, 0.06).box(0.016, 0.01, 0.01, C.metal2, 0, 0.074, -0.232)                             // rear sight leaf and slider
+        .box(0.012, 0.014, 0.03, C.metal, 0, 0.004, -0.63).cyl(0.004, 0.02, C.metal2, 0, -0.004, -0.63)                                         // bayonet lug
+        .box(0.012, 0.024, 0.006, C.metal2, 0, -0.022, -0.046, -0.25)                                                                           // magazine catch
+        .tor(0.008, 0.002, C.metal2, -0.02, 0.004, -0.415, 0, PI / 2, 0).tor(0.008, 0.002, C.metal2, -0.02, -0.03, 0.262, 0, PI / 2, 0)           // sling loops
+        .cyl(0.0098, 0.006, C.metal2, 0, 0.022, -0.56).cyl(0.0098, 0.006, C.metal2, 0, 0.022, -0.6)
+        .prof([[-0.41, 0.0], [-0.3, -0.05], [-0.12, -0.085], [0.06, -0.085], [0.2, -0.058], [0.262, -0.036], [0.262, -0.03], [0.2, -0.052], [0.06, -0.079], [-0.12, -0.079], [-0.3, -0.044], [-0.41, 0.006]], 0.026, C.sling, -0.036, 0.0008);   // canvas sling
       if (fp) arm(b, [0.034, -0.052, 0.036], R_GRIP, -1, [0.55, 1.35, 1.0], 0.35, [0.28, -0.33, 0.44]);
       g.add(b.mesh(mat));
       const m = new MB();
       m.prof([[-0.048, -0.002], [-0.052, -0.06], [-0.07, -0.122], [-0.104, -0.18], [-0.156, -0.156], [-0.128, -0.1], [-0.114, -0.05], [-0.11, -0.002]], 0.026, C.bake, 0, 0.005)
-        .box(0.028, 0.004, 0.05, C.bake, 0, -0.06, -0.083, 0.1).box(0.028, 0.004, 0.05, C.bake, 0, -0.11, -0.098, 0.4);
+        .box(0.028, 0.004, 0.05, C.bake, 0, -0.06, -0.083, 0.1).box(0.028, 0.004, 0.05, C.bake, 0, -0.11, -0.098, 0.4)
+        .box(0.028, 0.004, 0.05, C.bake, 0, -0.035, -0.08, 0.04).box(0.028, 0.004, 0.05, C.bake, 0, -0.085, -0.09, 0.25).box(0.028, 0.004, 0.05, C.bake, 0, -0.135, -0.112, 0.52)
+        .box(0.03, 0.01, 0.058, C.metal2, 0, -0.166, -0.13, 0.43);                                                                               // steel floor plate
       const mag = m.mesh(mat); g.add(mag);
       let larm = null;
       if (fp) { const a = new MB(); arm(a, [0.004, -0.04, -0.29], L_UNDER, 1, [0.5, 1.2, 0.8], 1, [-0.42, -0.36, 0.12]); larm = a.mesh(mat); g.add(larm); }
@@ -162,9 +192,15 @@ const Models = (() => {
         .box(0.005, 0.02, 0.006, C.metal2, 0, -0.016, -0.064, 0.3)
         .box(0.006, 0.01, 0.2, C.metal2, -0.026, 0.02, 0.05).box(0.006, 0.01, 0.2, C.metal2, 0.026, 0.02, 0.05).box(0.058, 0.03, 0.008, C.metal2, 0, 0.02, 0.152)
         .box(0.002, 0.02, 0.05, C.steel, 0.0235, 0.04, -0.07);
+      for (const sx of [-1, 1]) b.box(0.002, 0.01, 0.2, C.metal2, sx * 0.0238, 0.05, -0.06).box(0.002, 0.008, 0.2, C.metal2, sx * 0.0238, 0.018, -0.06);   // stamped stiffening ribs
+      b.cyl(0.0195, 0.006, C.metal, 0, 0.032, -0.196).cyl(0.0195, 0.006, C.metal, 0, 0.032, -0.218)                                              // barrel nut rings
+        .box(0.012, 0.05, 0.008, C.metal2, 0, -0.05, 0.012, 0.12).tor(0.007, 0.002, C.metal2, -0.024, 0.05, -0.17, 0, PI / 2, 0)                  // grip safety, sling swivel
+        .box(0.03, 0.012, 0.012, C.metal, 0, -0.1, -0.02, -0.08)                                                                                // magazine catch
+        .prof([[-0.17, 0.05], [-0.1, 0.0], [-0.02, -0.02], [0.06, 0.0], [0.15, 0.03], [0.15, 0.036], [0.06, 0.006], [-0.02, -0.014], [-0.1, 0.006], [-0.17, 0.056]], 0.022, C.sling, -0.034, 0.0008);
       if (fp) arm(b, [0.036, -0.056, -0.012], [-0.1, 0, -PI / 2], -1, [0.55, 1.35, 1.0], 0.35, [0.28, -0.33, 0.44]);
       g.add(b.mesh(mat));
-      const m = new MB(); m.prof([[-0.034, -0.1], [-0.004, -0.098], [0.004, -0.23], [-0.03, -0.234]], 0.022, C.metal2, 0, 0.003).box(0.026, 0.006, 0.04, C.metal, 0, -0.235, -0.013, -0.03);
+      const m = new MB(); for (let i = 0; i < 4; i++) m.box(0.0235, 0.006, 0.004, C.blued, 0, -0.13 - i * 0.024, -0.016 + i * 0.001);                                   // witness holes
+      m.prof([[-0.034, -0.1], [-0.004, -0.098], [0.004, -0.23], [-0.03, -0.234]], 0.022, C.metal2, 0, 0.003).box(0.026, 0.006, 0.04, C.metal, 0, -0.235, -0.013, -0.03);
       const mag = m.mesh(mat); g.add(mag);
       let larm = null;
       if (fp) { const a = new MB(); arm(a, [0.004, -0.02, -0.135], L_UNDER, 1, [0.5, 1.25, 0.8], 1, [-0.42, -0.36, 0.12]); larm = a.mesh(mat); g.add(larm); }
@@ -187,6 +223,11 @@ const Models = (() => {
         .cyl(0.0165, 0.003, C.glass, 0, 0.094, 0.1775).cyl(0.019, 0.003, C.glass, 0, 0.094, -0.2365)
         .box(0.03, 0.03, 0.03, C.poly, 0, 0.094, -0.03).cyl(0.011, 0.018, C.poly2, 0, 0.116, -0.03, 0).cyl(0.011, 0.018, C.poly2, 0.022, 0.094, -0.03, 0, 0, PI / 2)
         .cyl(0.0165, 0.016, C.metal2, 0, 0.094, -0.1).cyl(0.0165, 0.016, C.metal2, 0, 0.094, 0.06).box(0.014, 0.03, 0.016, C.metal2, 0, 0.068, -0.1).box(0.014, 0.03, 0.016, C.metal2, 0, 0.068, 0.06);
+      b.tor(0.0125, 0.0022, C.metal, 0, 0.052, -0.745).box(0.014, 0.006, 0.05, C.metal2, 0, 0.049, -0.19, 0.04).box(0.02, 0.012, 0.014, C.metal, 0, 0.046, -0.16)   // front sight hood, rear sight
+        .cyl(0.009, 0.0445, C.steel, 0, -0.03, 0.24, 0, 0, PI / 2).cyl(0.006, 0.0445, C.steel, 0, -0.012, 0.075, 0, 0, PI / 2)                    // stock disc, recoil lug
+        .box(0.046, 0.004, 0.02, C.metal2, 0, -0.008, -0.405).box(0.046, 0.004, 0.022, C.metal2, 0, -0.008, -0.51)
+        .cyl(0.0048, 0.05, C.steel, 0, -0.012, -0.535)                                                                                          // cleaning rod stub
+        .prof([[-0.5, -0.02], [-0.32, -0.062], [-0.1, -0.09], [0.1, -0.092], [0.25, -0.078], [0.25, -0.072], [0.1, -0.086], [-0.1, -0.084], [-0.32, -0.056], [-0.5, -0.014]], 0.028, C.sling, -0.038, 0.0008);   // leather sling
       if (fp) {
         arm(b, [0.036, -0.05, 0.13], [-0.45, 0, -PI / 2], -1, [0.5, 1.3, 1.0], 0.4, [0.28, -0.33, 0.5]);
         arm(b, [0.004, -0.042, -0.26], L_UNDER, 1, [0.5, 1.2, 0.8], 1, [-0.42, -0.36, 0.12]);
@@ -218,6 +259,11 @@ const Models = (() => {
         .prof([[0.085, 0.05], [0.085, 0.012], [0.28, -0.052], [0.31, -0.052], [0.31, 0.046], [0.29, 0.058], [0.18, 0.062]], 0.036, C.poly2, 0, 0.009)
         .box(0.04, 0.108, 0.014, C.rubber, 0, -0.002, 0.318)
         .box(0.002, 0.022, 0.07, C.steel, 0.0225, 0.036, -0.06).cyl(0.005, 0.024, C.metal2, 0.03, 0.036, -0.03, 0, 0, PI / 2);
+      b.box(0.004, 0.034, 0.13, C.metal2, -0.0245, 0.032, -0.055);                                                                               // side saddle
+      for (let i = 0; i < 5; i++) b.cyl(0.0105, 0.046, C.shell, -0.036, 0.036, -0.105 + i * 0.025, 0).cyl(0.0108, 0.012, C.brass, -0.036, 0.007, -0.105 + i * 0.025, 0).box(0.006, 0.006, 0.02, C.metal, -0.03, 0.03, -0.105 + i * 0.025);
+      b.cyl(0.0138, 0.012, C.metal, 0, 0.042, -0.686).cyl(0.014, 0.008, C.metal, 0, 0.014, -0.2).tor(0.008, 0.002, C.metal2, -0.02, 0.0, -0.52, 0, PI / 2, 0)
+        .box(0.012, 0.012, 0.03, C.metal2, 0.024, 0.014, -0.02).box(0.03, 0.006, 0.012, C.metal2, 0, -0.008, -0.14)                              // bolt release, carrier latch
+        .box(0.038, 0.012, 0.1, C.poly, 0, 0.066, 0.22).tor(0.008, 0.002, C.metal2, -0.02, -0.02, 0.27, 0, PI / 2, 0);                           // cheek riser, sling loop
       if (fp) {
         arm(b, [0.036, -0.054, 0.046], R_GRIP, -1, [0.55, 1.35, 1.0], 0.35, [0.28, -0.33, 0.44]);
         arm(b, [0.004, -0.043, -0.3], L_UNDER, 1, [0.5, 1.2, 0.8], 1, [-0.42, -0.36, 0.12]);
@@ -235,12 +281,15 @@ const Models = (() => {
         .prof([[-0.05, -0.002], [-0.105, -0.002], [-0.105, -0.006], [-0.066, -0.04], [-0.04, -0.04], [-0.04, -0.036], [-0.064, -0.036], [-0.097, -0.006], [-0.05, -0.006]], 0.012, C.park, 0, 0.001)
         .box(0.005, 0.02, 0.006, C.steel, 0, -0.016, -0.064, 0.3)                                                                              // trigger
         .box(0.003, 0.006, 0.034, C.metal2, 0.0125, 0.009, -0.035).box(0.003, 0.009, 0.018, C.metal2, -0.0125, 0.011, 0.02)                    // slide stop, safety
-        .cyl(0.0058, 0.05, C.steel, 0, 0.03, -0.155);                                                                                          // barrel
+        .cyl(0.0058, 0.05, C.steel, 0, 0.03, -0.155)                                                                                           // barrel
+        .tor(0.006, 0.0018, C.metal2, 0, -0.112, -0.012, PI / 2, 0, 0).box(0.012, 0.004, 0.012, C.metal2, 0, -0.004, -0.046)                     // lanyard loop, mag button
+        .box(0.0325, 0.012, 0.012, C.metal2, 0, -0.03, -0.03).box(0.0325, 0.012, 0.012, C.metal2, 0, -0.078, -0.024);
       if (fp) arm(b, [0.036, -0.056, -0.012], [-0.1, 0, -PI / 2], -1, [0.55, 1.35, 1.0], 0.35, [0.2, -0.54, 0.2]);
       g.add(b.mesh(mat));
       const s = new MB();
       s.prof([[0.042, 0.013], [0.046, 0.04], [0.034, 0.047], [-0.168, 0.047], [-0.176, 0.04], [-0.176, 0.013]], 0.026, C.blued, 0, 0.005);     // slide
       for (let i = 0; i < 7; i++) s.box(0.0272, 0.024, 0.0018, C.metal, 0, 0.03, 0.004 + i * 0.0048);                                          // rear serrations
+      for (let i = 0; i < 5; i++) s.box(0.0272, 0.02, 0.0018, C.metal, 0, 0.03, -0.13 - i * 0.0048);                                           // front serrations
       s.box(0.013, 0.004, 0.034, C.steel, 0.0065, 0.0462, -0.052)                                                                              // ejection port, barrel hood
         .box(0.005, 0.0065, 0.009, C.poly, -0.0055, 0.0502, 0.034).box(0.005, 0.0065, 0.009, C.poly, 0.0055, 0.0502, 0.034).box(0.016, 0.003, 0.009, C.poly, 0, 0.0484, 0.034)
         .box(0.003, 0.0065, 0.008, C.poly, 0, 0.0502, -0.165)
@@ -286,52 +335,70 @@ const Models = (() => {
 
   function weapon(i, mat, fp) { const w = WEAPONS[i], o = BUILD[w.id](mat, fp); o.def = w; return o; }
 
-  /* Third person soldier. Root at the feet, facing -Z.
-     A faceted low poly figure: every part is a few flat planes and the shader shades each face flat. */
+  /* Third person soldier. Root at the feet, facing -Z. The arms come in four poses, one per kind of weapon,
+     and every pose ends in a full hand with its fingers wrapped where that weapon's grips are. */
+  const POSE = [0, 1, 0, 0, 3, 2, 3];           // weapon index -> rifle, submachine gun, pistol, one hand
   function soldier(mat) {
-    const root = new THREE.Group(), JACKET = 0x7d8068, JACKET2 = 0x666a55, PANTS = 0x2c3036, BOOT = 0x101010, MASK = 0x141516, BAND = 0xd2cdb8, GLOVE = 0x131313,
-      VEST = 0x2f3529, VEST2 = 0x3c4234, HELM = 0x3a4033, STRAP = 0x161716;
+    const root = new THREE.Group(), JACKET = 0x596146, PANTS = 0x4c533c, BOOT = 0x0e0e0e, MASK = 0x161718, GLOVE = 0x131313, VEST = 0x33382a, VEST2 = 0x40452f, HELM = 0x4f573f, STRAP = 0x191a18, SOLE = 0x070707, LENS = 0x54606a;
+    for (const [c, id] of [[JACKET, 0.3], [PANTS, 0.3], [HELM, 0.3], [VEST, 0.2], [VEST2, 0.2], [STRAP, 0.2], [MASK, 0.2], [GLOVE, 0.2], [BOOT, 0.75], [SOLE, 0.75], [LENS, 0.75]]) MATID.set(c, id);
     const HIP = 0.92;
     const leg = (side) => {
-      const t = new MB().limb([0, 0.02, 0], [0, -0.43, 0], 0.098, 0.068, PANTS, 12);
-      if (side > 0) t.box(0.05, 0.13, 0.09, STRAP, 0.085, -0.17, 0).box(0.03, 0.05, 0.04, 0x2a2b2d, 0.1, -0.09, 0.015);                 // thigh holster
-      else t.box(0.045, 0.1, 0.085, VEST2, -0.088, -0.2, 0);
+      const t = new MB().limb([0, 0.03, 0], [0, -0.2, -0.004], 0.1, 0.092, PANTS, 14).limb([0, -0.2, -0.004], [0, -0.43, 0], 0.092, 0.07, PANTS, 14);
+      t.box(0.03, 0.13, 0.1, PANTS, side * 0.092, -0.2, 0.0).box(0.034, 0.04, 0.104, PANTS, side * 0.093, -0.14, 0.0);                    // cargo pocket and flap
+      if (side > 0) t.box(0.045, 0.15, 0.09, STRAP, 0.1, -0.15, -0.012).box(0.03, 0.07, 0.05, 0x2a2b2d, 0.118, -0.085, -0.004).limb([-0.1, -0.1, 0], [0.1, -0.1, 0], 0.012, 0.012, STRAP, 6);   // drop holster and its strap
       const th = t.mesh(mat);
-      const sh = new MB().limb([0, 0.01, 0], [0, -0.4, 0.012], 0.066, 0.046, PANTS, 12)
-        .sph(0.07, STRAP, 0, -0.005, -0.03, 0.9, 1.05, 0.75)                                                                              // knee pad
-        .limb([0, -0.3, 0.01], [0, -0.42, 0.014], 0.056, 0.058, BOOT, 10)                                                                 // boot shaft
-        .prof([[0.078, -0.49], [0.074, -0.4], [0.03, -0.385], [-0.03, -0.395], [-0.15, -0.44], [-0.195, -0.462], [-0.195, -0.49]], 0.108, BOOT, 0, 0.02)
-        .box(0.112, 0.018, 0.27, 0x0a0a0a, 0, -0.492, -0.06).mesh(mat);
-      sh.position.set(0, -0.43, 0); th.add(sh); th.shin = sh; return th;
+      const sh = new MB().limb([0, 0.02, 0], [0, -0.16, 0.014], 0.068, 0.07, PANTS, 14).limb([0, -0.16, 0.014], [0, -0.33, 0.012], 0.07, 0.05, PANTS, 14)   // calf swells then narrows
+        .sph(0.072, STRAP, 0, -0.005, -0.03, 0.92, 1.1, 0.72).sph(0.05, VEST2, 0, -0.005, -0.055, 0.9, 0.9, 0.5)                          // knee pad and its hard cap
+        .limb([0, -0.29, 0.012], [0, -0.43, 0.014], 0.057, 0.06, BOOT, 12).tor(0.058, 0.006, PANTS, 0, -0.295, 0.012, PI / 2, 0, 0)         // boot shaft, bloused trouser
+        .prof([[0.08, -0.485], [0.076, -0.4], [0.03, -0.385], [-0.03, -0.395], [-0.15, -0.44], [-0.195, -0.462], [-0.195, -0.485]], 0.108, BOOT, 0, 0.022)
+        .box(0.114, 0.02, 0.28, SOLE, 0, -0.493, -0.058).box(0.116, 0.014, 0.07, SOLE, 0, -0.5, 0.05);                                   // sole and heel block
+      for (let i = 0; i < 4; i++) sh.box(0.05, 0.004, 0.008, 0x3a3a36, 0, -0.418 - i * 0.012, -0.075 - i * 0.022, 0.5);                   // laces
+      const shm = sh.mesh(mat); shm.position.set(0, -0.43, 0); th.add(shm); th.shin = shm; return th;
     };
     const legL = leg(-1), legR = leg(1); legL.position.set(-0.095, HIP, 0); legR.position.set(0.095, HIP, 0);
     const torso = new THREE.Group(); torso.position.set(0, HIP, 0);
     const b = new MB();
-    // stacked round sections, squashed front to back: pelvis, waist, chest, shoulder yoke
-    const sec = (r0, r1, y0, y1, col, sz, z) => { const cg = new THREE.CylinderGeometry(r1, r0, y1 - y0, 14); cg.scale(1, 1, sz); b.add(cg, col, 0, (y0 + y1) / 2, z || 0); };
-    sec(0.15, 0.158, -0.08, 0.1, PANTS, 0.72); sec(0.158, 0.172, 0.1, 0.27, JACKET2, 0.68); sec(0.172, 0.245, 0.27, 0.55, JACKET, 0.6); sec(0.245, 0.085, 0.55, 0.63, JACKET, 0.62);
-    sec(0.163, 0.163, 0.07, 0.125, STRAP, 0.74);                                                                                          // belt
-    sec(0.176, 0.222, 0.25, 0.52, VEST, 0.7, -0.004); sec(0.222, 0.15, 0.52, 0.58, VEST, 0.66, -0.004);                                   // plate carrier
-    for (const px of [-0.085, 0, 0.085]) b.box(0.066, 0.1, 0.045, VEST2, px, 0.19, -0.128).box(0.068, 0.02, 0.048, STRAP, px, 0.235, -0.128); // mag pouches
-    b.box(0.2, 0.22, 0.075, VEST2, 0, 0.39, 0.15).box(0.07, 0.07, 0.05, STRAP, 0.1, 0.3, 0.135).cyl(0.006, 0.2, STRAP, -0.085, 0.57, 0.15, 0); // pack, radio, aerial
-    b.limb([-0.12, 0.56, -0.08], [-0.12, 0.56, 0.1], 0.03, 0.03, STRAP, 6).limb([0.12, 0.56, -0.08], [0.12, 0.56, 0.1], 0.03, 0.03, STRAP, 6);
-    b.limb([0, 0.62, 0.005], [0, 0.7, 0], 0.055, 0.05, MASK, 10);
-    const head = new THREE.SphereGeometry(0.112, 14, 11); head.scale(0.9, 1.14, 1.0); b.add(head, MASK, 0, 0.805, -0.005);
-    const hel = new THREE.SphereGeometry(0.128, 16, 8, 0, Math.PI * 2, 0, Math.PI * 0.52); hel.scale(0.94, 1.0, 1.08); b.add(hel, HELM, 0, 0.835, 0.0);
-    b.tor(0.119, 0.008, HELM, 0, 0.828, 0, Math.PI / 2, 0, 0).box(0.012, 0.11, 0.02, STRAP, 0.098, 0.775, -0.01).box(0.012, 0.11, 0.02, STRAP, -0.098, 0.775, -0.01);
-    b.box(0.15, 0.03, 0.03, 0x54606a, 0, 0.81, -0.098).box(0.17, 0.045, 0.024, STRAP, 0, 0.81, -0.088);                                   // goggles
-    // arms brought up onto the gun: shoulder, elbow, hand
-    const armTo = (s, e, h) => { b.limb(s, e, 0.068, 0.052, JACKET, 10).limb(e, h, 0.052, 0.038, JACKET2, 10).sph(0.074, JACKET, s[0], s[1], s[2]).sph(0.054, JACKET2, e[0], e[1], e[2]);
-      b.sph(0.046, GLOVE, h[0], h[1], h[2], 1, 0.85, 1.15);
-      b.limb([s[0] * 0.98 + e[0] * 0.02, s[1] * 0.62 + e[1] * 0.38, s[2] * 0.62 + e[2] * 0.38], [s[0] * 0.5 + e[0] * 0.5, s[1] * 0.5 + e[1] * 0.5, s[2] * 0.5 + e[2] * 0.5], 0.066, 0.062, BAND, 10); };
-    armTo([0.25, 0.54, 0], [0.26, 0.31, -0.13], [0.105, 0.37, -0.35]);
-    armTo([-0.25, 0.54, 0], [-0.21, 0.3, -0.3], [0.06, 0.37, -0.7]);
+    const sec = (r0, r1, y0, y1, col, sz, z) => { const cg = new THREE.CylinderGeometry(r1, r0, y1 - y0, 18); cg.scale(1, 1, sz); b.add(cg, col, 0, (y0 + y1) / 2, z || 0); };
+    sec(0.152, 0.16, -0.09, 0.1, PANTS, 0.74); sec(0.16, 0.168, 0.1, 0.27, JACKET, 0.68); sec(0.168, 0.24, 0.27, 0.53, JACKET, 0.6); sec(0.24, 0.2, 0.53, 0.58, JACKET, 0.6); sec(0.2, 0.075, 0.58, 0.64, JACKET, 0.62);
+    b.sph(0.1, PANTS, 0, -0.07, 0.03, 1.5, 0.9, 1.05);                                                                                    // seat
+    sec(0.166, 0.166, 0.065, 0.125, STRAP, 0.74); b.box(0.05, 0.045, 0.02, 0x55585a, 0, 0.095, -0.123);                                   // belt and buckle
+    sec(0.176, 0.224, 0.24, 0.52, VEST, 0.7, -0.004); sec(0.224, 0.16, 0.52, 0.575, VEST, 0.66, -0.004);                                  // plate carrier
+    b.box(0.25, 0.25, 0.02, VEST2, 0, 0.39, -0.158).box(0.24, 0.26, 0.02, VEST2, 0, 0.38, 0.156);                                         // front and back plates
+    for (const px of [-0.085, 0, 0.085]) b.box(0.066, 0.11, 0.05, VEST2, px, 0.2, -0.132).box(0.068, 0.026, 0.054, STRAP, px, 0.25, -0.132).box(0.03, 0.02, 0.03, 0x2a2b2d, px, 0.262, -0.14);   // magazine pouches, a mag showing
+    b.box(0.09, 0.08, 0.05, VEST2, -0.15, 0.19, -0.06).box(0.07, 0.1, 0.045, STRAP, 0.16, 0.3, -0.07)                                     // utility pouch, radio
+      .cyl(0.005, 0.24, STRAP, 0.17, 0.46, -0.06, 0).box(0.14, 0.12, 0.07, VEST2, -0.1, 0.1, 0.13)                                        // aerial, dump pouch
+      .box(0.2, 0.25, 0.085, VEST2, 0, 0.39, 0.2).box(0.16, 0.06, 0.09, STRAP, 0, 0.5, 0.2).box(0.12, 0.1, 0.04, VEST, 0, 0.36, 0.25);     // day pack
+    for (const sx of [-1, 1]) b.limb([sx * 0.115, 0.585, -0.1], [sx * 0.115, 0.585, 0.12], 0.034, 0.034, VEST, 8).box(0.05, 0.12, 0.016, STRAP, sx * 0.115, 0.5, -0.15);
+    b.limb([0, 0.62, 0.008], [0, 0.71, 0.0], 0.056, 0.05, MASK, 12);                                                                      // neck
+    const head = new THREE.SphereGeometry(0.108, 18, 14); head.scale(0.9, 1.15, 1.02); b.add(head, MASK, 0, 0.805, -0.004);
+    b.sph(0.06, MASK, 0, 0.752, -0.06, 0.95, 0.8, 0.9).sph(0.022, MASK, 0, 0.792, -0.108, 0.9, 1.3, 1.0);                                 // jaw, nose under the mask
+    const eyeband = new THREE.SphereGeometry(0.1095, 18, 5, PI * 1.5 - 0.85, 1.7, PI / 2 - 0.2, 0.36); eyeband.scale(0.9, 1.15, 1.02); b.add(eyeband, C.skin, 0, 0.805, -0.004);   // the mask's eye opening
+    for (const sx of [-1, 1]) b.sph(0.0125, 0xd8d6cc, sx * 0.033, 0.808, -0.106, 1.35, 0.85, 0.5).sph(0.0068, 0x17120e, sx * 0.033, 0.808, -0.111, 1, 1, 0.6).box(0.045, 0.008, 0.014, 0x241a13, sx * 0.034, 0.824, -0.107, 0.1, sx * -0.3, sx * -0.12);
+    const hel = new THREE.SphereGeometry(0.128, 20, 10, 0, PI * 2, 0, PI * 0.5); hel.scale(0.95, 1.0, 1.09); b.add(hel, HELM, 0, 0.846, 0.004);
+    b.tor(0.12, 0.009, HELM, 0, 0.844, 0.004, PI / 2, 0, 0).box(0.012, 0.12, 0.02, STRAP, 0.098, 0.775, -0.012).box(0.012, 0.12, 0.02, STRAP, -0.098, 0.775, -0.012).box(0.06, 0.016, 0.03, STRAP, 0, 0.716, -0.07)   // rim, chin strap, chin cup
+      .box(0.05, 0.04, 0.02, STRAP, 0, 0.91, -0.128).box(0.15, 0.04, 0.03, LENS, 0, 0.9, -0.112, -0.5).box(0.17, 0.052, 0.022, STRAP, 0, 0.898, -0.104, -0.5)   // mount, goggles pushed up
+      .tor(0.126, 0.007, STRAP, 0, 0.895, 0.0, PI / 2 - 0.12, 0, 0).box(0.05, 0.03, 0.05, VEST2, 0, 0.905, 0.118);                        // goggle strap, counterweight
     torso.add(b.mesh(mat));
-    const guns = [];
-    for (let i = 0; i < WEAPONS.length; i++) { const w = weapon(i, mat, false); w.g.position.set(0.07, 0.42, -0.4); w.g.scale.setScalar(1.12); w.g.visible = false; torso.add(w.g); guns.push(w.g); }
-    guns[KNIFE].position.set(0.1, 0.4, -0.36); guns[PISTOL].position.set(0.08, 0.42, -0.62); guns[MOLOTOV].position.set(0.105, 0.36, -0.36);
+    const guns = [], GP = [];
+    for (let i = 0; i < WEAPONS.length; i++) { const w = weapon(i, mat, false); w.g.position.set(0.11, 0.44, -0.37); w.g.scale.setScalar(1.12); w.g.visible = false; torso.add(w.g); guns.push(w.g); }
+    guns[KNIFE].position.set(0.1, 0.4, -0.36); guns[PISTOL].position.set(0.02, 0.47, -0.6); guns[MOLOTOV].position.set(0.105, 0.36, -0.36);
+    // arms: shoulder, elbow, then the same grip the first person hands use, placed where that weapon sits
+    const grip = (gp, pos, rot) => new M4().compose(new V3(gp[0], gp[1], gp[2]), new THREE.Quaternion(), new V3(1.12, 1.12, 1.12)).multiply(TRS(pos, rot));
+    const limbTo = (a, sx, M, side, curl, idx, thumb, bend) => {
+      const S = new V3(sx * 0.235, 0.535, 0.0), W = new V3(0, 0.001, 0.12).applyMatrix4(M), mid = S.clone().add(W).multiplyScalar(0.5), E = mid.add(new V3(bend[0], bend[1], bend[2]));
+      a.sph(0.078, JACKET, S.x, S.y, S.z, 1, 1, 1).limb([S.x, S.y, S.z], [E.x, E.y, E.z], 0.07, 0.056, JACKET, 14).sph(0.057, JACKET, E.x, E.y, E.z).box(0.06, 0.07, 0.01, VEST2, S.x + sx * 0.062, S.y - 0.11, S.z);   // shoulder, upper arm, patch
+      arm(a, M, null, side, curl, idx, [E.x, E.y, E.z], thumb, 7);
+    };
+    const mkArms = (rightM, rc, ri, leftM, lc, li, rb, lb, lt) => { const a = new MB(); limbTo(a, 1, rightM, -1, rc, ri, null, rb); limbTo(a, -1, leftM, 1, lc, li, lt, lb); const q = a.mesh(mat); q.visible = false; torso.add(q); return q; };
+    const R = [0.11, 0.44, -0.37], PG = [0.02, 0.47, -0.6];
+    const arms = [
+      mkArms(grip(R, [0.034, -0.052, 0.036], R_GRIP), [0.55, 1.35, 1.0], 0.35, grip(R, [0.004, -0.04, -0.29], L_UNDER), [0.5, 1.2, 0.8], 1, [0.1, -0.17, 0.1], [-0.05, -0.2, 0.0]),
+      mkArms(grip(R, [0.036, -0.056, -0.012], [-0.1, 0, -PI / 2]), [0.55, 1.35, 1.0], 0.35, grip(R, [0.004, -0.02, -0.135], L_UNDER), [0.5, 1.25, 0.8], 1, [0.1, -0.17, 0.1], [-0.1, -0.18, 0.04]),
+      mkArms(grip(PG, [0.036, -0.056, -0.012], [-0.1, 0, -PI / 2]), [0.55, 1.35, 1.0], 0.35, grip(PG, [-0.03, -0.066, -0.016], [-0.1, 0, PI / 2]), [0.6, 1.3, 1.0], 1, [0.1, -0.12, 0.06], [-0.1, -0.12, 0.06]),
+      mkArms(grip([0.1, 0.4, -0.36], [0.027, -0.002, 0.016], [0.12, 0, -PI / 2]), [1.0, 1.5, 1.2], 1, new M4().compose(new V3(-0.2, 0.2, -0.2), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.5, 0.5, 1.2, 'YXZ')), new V3(1.12, 1.12, 1.12)), [1.1, 1.5, 1.2], 1, [0.1, -0.1, 0.1], [-0.08, -0.06, 0.12], [0.3, 0.6, 0.8])
+    ];
     root.add(legL, legR, torso);
-    return { root, legL, legR, torso, guns, phase: 0, fall: 0, crouchK: 0, HIP };
+    return { root, legL, legR, torso, guns, arms, phase: 0, fall: 0, crouchK: 0, HIP };
   }
 
   // e: { crouch, slideT, moveSpeed, pitch, w, alive }
@@ -350,6 +417,7 @@ const Models = (() => {
     s.legL.position.y = s.legR.position.y = s.HIP - drop; s.torso.position.y = s.HIP - drop;
     s.torso.rotation.x = (sliding ? 0.55 : -c * 0.3) + e.pitch * 0.5;
     for (let i = 0; i < s.guns.length; i++) s.guns[i].visible = i === e.w;
+    for (let i = 0; i < s.arms.length; i++) s.arms[i].visible = i === POSE[e.w];
     s.fall += ((e.alive ? 0 : 1) - s.fall) * Math.min(1, dt * 7);
     s.root.rotation.x = s.fall * 1.5; s.root.position.y += s.fall * 0.2;
   }
