@@ -346,7 +346,8 @@ const Models = (() => {
     { r: TRS([0.036, -0.056, -0.012], [-0.1, 0, -PI / 2]), rc: CR, ri: 0.35, l: TRS([-0.03, -0.066, -0.016], [-0.1, 0, PI / 2]), lc: [0.6, 1.3, 1.0] },
     { r: TRS([0.042, -0.004, 0.012], [0.12, 0, -PI / 2]), rc: [0.75, 1.15, 0.95], ri: 1, l: null }
   ];
-  function weapon(i, mat, fp) { const w = WEAPONS[i], o = BUILD[w.id](mat, fp); o.def = w; return o; }
+  // hd: the detailed guns from guns.js, which are held by the rigged model's hands and carry no drawn arms of their own
+  function weapon(i, mat, fp, hd) { const w = WEAPONS[i], o = hd && typeof Guns !== 'undefined' && Guns.BUILD[w.id] ? Guns.BUILD[w.id](mat) : BUILD[w.id](mat, fp); o.def = w; return o; }
 
   /* Third person soldier. Root at the feet, facing -Z. The arms come in four poses, one per kind of weapon,
      and every pose ends in a full hand with its fingers wrapped where that weapon's grips are. */
@@ -435,5 +436,5 @@ const Models = (() => {
     s.root.rotation.x = s.fall * 1.5; s.root.position.y += s.fall * 0.2;
   }
 
-  return { MB, WEAPONS, GRIPS, KNIFE, PISTOL, MOLOTOV, weapon, soldier, poseSoldier, setNoArms(v) { NOARMS = !!v; } };
+  return { MB, C, BUILD, WEAPONS, GRIPS, KNIFE, PISTOL, MOLOTOV, weapon, soldier, poseSoldier, setNoArms(v) { NOARMS = !!v; }, setMat(col, id) { MATID.set(col, id); } };
 })();

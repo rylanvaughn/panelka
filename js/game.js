@@ -214,7 +214,7 @@ void main(){ vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : norma
   vec3 alb = vT.rgb * uMul * mix(t * 1.1, vec3(0.5 + (gr - 0.6) * 1.6), wood); vec3 c;
   float n1 = fbm(vO * 13.0), n2 = fbm(vO.zxy * 19.0 + 4.0), wear = smoothstep(0.6, 0.78, fbm(vO * 34.0 + 2.0)) * steel;
   alb = mix(alb, alb * vec3(0.5, 0.56, 0.42), smoothstep(0.5, 0.53, n1) * camo); alb = mix(alb, alb * vec3(1.45, 1.3, 0.95), smoothstep(0.57, 0.6, n2) * camo); alb = mix(alb, alb * vec3(0.3, 0.26, 0.2), smoothstep(0.66, 0.69, n1 * 0.5 + n2 * 0.5) * camo);   // three colour camouflage
-  alb = mix(alb, alb * 1.7 + 0.02, wear * 0.45);                                                                      // bluing rubbed through to bare steel
+  alb = mix(alb, alb * 1.6 + 0.015, wear * 0.2);                                                                      // bluing rubbed through to bare steel
   alb *= 1.0 + (n2 - 0.5) * 0.3 * skin; alb = mix(alb, alb * vec3(1.06, 0.9, 0.86), smoothstep(0.5, 0.7, n1) * skin * 0.5);   // skin is never one flat colour
   if (uHQ < 0.5) {
     float k = 0.5 + 0.5 * max(dot(n, uKey), 0.0) + 0.12 * max(n.y, 0.0);
@@ -225,14 +225,14 @@ void main(){ vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : norma
     vec3 ng = n, V = normalize(uEye - vW); float nz = fbm(vO * 150.0), jit = ign(gl_FragCoord.xy);
     float wv = vnoise(vO * 520.0);                                                                                    // cloth weave, polymer stipple
     n = bumpN(n, vW, nz * 0.0004 * steel + gr * 0.0012 * wood + wv * (0.0007 * cloth + 0.00035 * poly), 1.0 - skin * 0.75);
-    float rough = clamp(steel * (0.36 - wear * 0.16) + wood * 0.5 + skin * 0.66 + cloth * 0.93 + poly * 0.6 + (nz - 0.5) * 0.3 * (1.0 - cloth), 0.08, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
+    float rough = clamp(steel * (0.47 - wear * 0.14) + wood * 0.5 + skin * 0.66 + cloth * 0.93 + poly * 0.6 + (nz - 0.5) * 0.3 * (1.0 - cloth), 0.08, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
     vec3 dif, spc; lamps(vW, n, ng, V, shin, skin * 0.8, jit, dif, spc);
     vec3 l = uAmb * (0.75 + 0.35 * n.y) + uAdd + dif + dyn(vW, n) * uDynK, sp = spc * sk * 2.4 + dynSpec(vW, n, V, shin) * sk * uDynK + uAdd * pow(max(dot(n, normalize(vec3(0.2, 0.6, 0.5) + V)), 0.0), shin) * sk;
     float sh = 0.0;
     if (sunCol.g > 0.0) { sh = sunShadow(vW, ng, jit); l += sunCol * max(dot(n, sunDir), 0.0) * sh; sp += sunCol * sh * pow(max(dot(n, normalize(sunDir + V)), 0.0), shin) * sk * 2.5; }
     vec3 bleed = vec3(0.9, 0.22, 0.12) * skin; l += dif * bleed * 0.35;                                                   // skin scatters a little red
     float F = pow(1.0 - max(dot(n, V), 0.0), 3.0);
-    c = alb * l * 2.0 + sp + (uAmb * 1.4 + dif * 0.5 + sunCol * sh * 1.6 + uAdd) * F * (0.16 + 0.3 * sk + 0.1 * skin + 0.22 * cloth);
+    c = alb * l * 2.0 + sp + (uAmb * 1.4 + dif * 0.5 + sunCol * sh * 1.6 + uAdd) * F * (0.07 + 0.22 * sk + 0.1 * skin + 0.22 * cloth);
   }
   gl_FragColor = vec4(mix(c, fogged(c, vD), uFogK), 1.0); }`;
   // glass, ice and standing water: draw what is behind them, bent by the surface, then add what they mirror
@@ -605,8 +605,9 @@ void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoot
   function buildVM(noArms) {
     for (const v of VM) { vmHolder.remove(v.g); v.g.traverse(q => { if (q.geometry) q.geometry.dispose(); }); }
     VM.length = 0; Models.setNoArms(noArms);
+    if (noArms) for (const w of WEAPONS) { const sp = Guns.SPEC[w.id]; if (sp) { w.muz = sp.muz; w.vAds = [w.vAds[0], -sp.sight, w.vAds[2]]; } }     // the detailed guns bring their own muzzle and sight line
     WEAPONS.forEach((w, i) => {
-      const v = Models.weapon(i, vmMat, true); vmHolder.add(v.g); v.g.visible = false;
+      const v = Models.weapon(i, vmMat, true, noArms); vmHolder.add(v.g); v.g.visible = false;
       if (!w.melee && !w.thrown) { v.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), flashMat); v.flash.position.set(w.muz[0], w.muz[1], w.muz[2] - 0.06); v.flash.visible = false; v.g.add(v.flash); }
       if (noArms && v.larm) v.larm.visible = false;
       VM.push(v);
@@ -1284,7 +1285,7 @@ void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoot
     }
     if (W.melee && P.swingT >= 0) { const q = Math.sin(Math.PI * Math.min(1, P.swingT / W.rate * 1.7)); x -= 0.3 * q; y += 0.03 * q; z -= 0.1 * q; ry += 1.0 * q; rz += 0.9 * q; rx -= 0.25 * q; }
     vmHolder.position.set(x, y, z); vmHolder.rotation.set(rx, ry, rz);
-    if (G.fpArms) { vmHolder.updateMatrixWorld(true); Human.poseArms(G.fpArms, v, wi); }
+    if (G.fpArms) { vmHolder.updateMatrixWorld(true); Human.poseArms(G.fpArms, v, wi, dt); }
     const scoped = W.scope && P.adsT > 0.93 && P.alive;
     G.showVM = P.alive && !scoped;
     postMat.uniforms.scope.value = scoped ? 1 : 0;
