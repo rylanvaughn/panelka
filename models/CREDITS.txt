@@ -1,0 +1,2 @@
+Soldier model: the "Vanguard" character from Mixamo (Adobe), as distributed with the three.js examples (models/gltf/Soldier.glb).
+Repainted, slimmed and re-rigged for aiming in this project. glTF loader and SkeletonUtils: three.js (MIT).

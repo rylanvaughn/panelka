@@ -120,7 +120,9 @@ const Models = (() => {
     }
   }
   // hand, bare wrist, rolled cuff and a sleeve running back to the elbow; the left wrist wears a watch
+  let NOARMS = false;      // set while building view weapons whose arms come from the rigged model instead
   function arm(mb, pos, rot, side, curl, idx, elbow, thumb, q) {
+    if (NOARMS) return;
     const M = pos.isMatrix4 ? pos : TRS(pos, rot); hand(mb, M, side, curl, idx, thumb, q);
     const at = (z, y) => { const v = new V3(0, y || 0.001, z).applyMatrix4(M); return [v.x, v.y, v.z]; }, sc = new V3().setFromMatrixScale(M).x;
     const w0 = at(0.03), w1 = at(0.075), w2 = at(0.09), w3 = at(0.108);
@@ -333,6 +335,17 @@ const Models = (() => {
     }
   };
 
+  // where each hand holds each weapon, in the weapon's own frame: the same placements the first person arms use
+  const CR = [0.55, 1.35, 1.0], CL = [0.5, 1.2, 0.8];
+  const GRIPS = [
+    { r: TRS([0.034, -0.052, 0.036], R_GRIP), rc: CR, ri: 0.35, l: TRS([0.004, -0.04, -0.29], L_UNDER), lc: CL },
+    { r: TRS([0.036, -0.056, -0.012], [-0.1, 0, -PI / 2]), rc: CR, ri: 0.35, l: TRS([0.004, -0.02, -0.135], L_UNDER), lc: [0.5, 1.25, 0.8] },
+    { r: TRS([0.036, -0.05, 0.13], [-0.45, 0, -PI / 2]), rc: [0.5, 1.3, 1.0], ri: 0.4, l: TRS([0.004, -0.042, -0.26], L_UNDER), lc: CL },
+    { r: TRS([0.036, -0.054, 0.046], R_GRIP), rc: CR, ri: 0.35, l: TRS([0.004, -0.043, -0.3], L_UNDER), lc: CL },
+    { r: TRS([0.027, -0.002, 0.016], [0.12, 0, -PI / 2]), rc: [1.0, 1.5, 1.2], ri: 1, l: null },
+    { r: TRS([0.036, -0.056, -0.012], [-0.1, 0, -PI / 2]), rc: CR, ri: 0.35, l: TRS([-0.03, -0.066, -0.016], [-0.1, 0, PI / 2]), lc: [0.6, 1.3, 1.0] },
+    { r: TRS([0.042, -0.004, 0.012], [0.12, 0, -PI / 2]), rc: [0.75, 1.15, 0.95], ri: 1, l: null }
+  ];
   function weapon(i, mat, fp) { const w = WEAPONS[i], o = BUILD[w.id](mat, fp); o.def = w; return o; }
 
   /* Third person soldier. Root at the feet, facing -Z. The arms come in four poses, one per kind of weapon,
@@ -422,5 +435,5 @@ const Models = (() => {
     s.root.rotation.x = s.fall * 1.5; s.root.position.y += s.fall * 0.2;
   }
 
-  return { MB, WEAPONS, KNIFE, PISTOL, MOLOTOV, weapon, soldier, poseSoldier };
+  return { MB, WEAPONS, GRIPS, KNIFE, PISTOL, MOLOTOV, weapon, soldier, poseSoldier, setNoArms(v) { NOARMS = !!v; } };
 })();

@@ -171,6 +171,39 @@ void main(){ vec4 t = texture2D(map, vUv); if (t.a < 0.5) discard; vec3 c;
 attribute vec4 tint; uniform mat4 uVMW; varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
 void main(){ vUv = uv; vT = tint; vO = position; vec4 m = modelMatrix * vec4(position, 1.0), w = uVMW * m; vW = w.xyz; vN = normalize(mat3(uVMW) * (mat3(modelMatrix) * normal));
   vec4 mv = viewMatrix * m; vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+  // the same shading for a skinned mesh: bones move the vertices, colour comes from the model's own texture
+  const VS_RIG = `
+#include <common>
+#include <skinning_pars_vertex>
+uniform mat4 uVMW; varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
+void main(){ vUv = uv; vT = vec4(1.0); vO = position * 0.01; vec3 transformed = position; vec3 objectNormal = normal;
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  #include <skinning_vertex>
+  vec4 m = modelMatrix * vec4(transformed, 1.0), w = uVMW * m; vW = w.xyz; vN = normalize(mat3(uVMW) * (mat3(modelMatrix) * objectNormal));
+  vec4 mv = viewMatrix * m; vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+  const FS_RIG = FS_COMMON + `
+uniform sampler2D tmap, nmap; uniform vec3 uLight, uKey, uMul, uAmb, uEye, uAdd; uniform float uDynK, uFogK;
+varying vec2 vUv; varying vec3 vW; varying vec3 vN; varying float vD;
+void main(){ vec3 ng = normalize(vN), n = ng; vec4 nt = texture2D(nmap, vUv); vec3 alb = texture2D(tmap, vUv).rgb * uMul, c; float plate = nt.b;
+  if (uHQ < 0.5) {
+    float k = 0.5 + 0.5 * max(dot(n, uKey), 0.0) + 0.12 * max(n.y, 0.0);
+    vec3 l = uLight * k + dyn(vW, n) * uDynK; c = alb * l * 2.0 + uLight * pow(max(dot(n, normalize(uKey + vec3(0.0, 0.25, 1.0))), 0.0), 22.0) * 0.2 * plate;
+  } else {
+    // the sculpted detail in the normal map, laid over the skinned surface with a frame built from screen derivatives
+    vec3 p1 = dFdx(vW), p2 = dFdy(vW); vec2 d1 = dFdx(vUv), d2 = dFdy(vUv); vec3 a = cross(p2, ng), b = cross(ng, p1), T = a * d1.x + b * d2.x, B = a * d1.y + b * d2.y;
+    float im = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); vec2 xy = (nt.rg * 2.0 - 1.0) * vec2(1.0, -1.0) * 1.15;
+    n = normalize(T * im * xy.x + B * im * xy.y + ng * sqrt(max(0.05, 1.0 - dot(xy, xy))));
+    vec3 V = normalize(uEye - vW); float jit = ign(gl_FragCoord.xy), nz = vnoise(vW * 90.0);
+    float rough = clamp(mix(0.92, 0.6, plate) + (nz - 0.5) * 0.2, 0.1, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
+    vec3 dif, spc; lamps(vW, n, ng, V, shin, 0.0, jit, dif, spc);
+    vec3 l = uAmb * (0.75 + 0.35 * n.y) + uAdd + dif + dyn(vW, n) * uDynK, sp = spc * sk * 2.4 + dynSpec(vW, n, V, shin) * sk * uDynK;
+    float sh = 0.0;
+    if (sunCol.g > 0.0) { sh = sunShadow(vW, ng, jit); l += sunCol * max(dot(n, sunDir), 0.0) * sh; sp += sunCol * sh * pow(max(dot(n, normalize(sunDir + V)), 0.0), shin) * sk * 2.5; }
+    float F = pow(1.0 - max(dot(n, V), 0.0), 3.0);
+    c = alb * l * 2.0 + sp + (uAmb * 1.4 + dif * 0.5 + sunCol * sh * 1.6 + uAdd) * F * (0.06 + 0.3 * sk + 0.1 * (1.0 - plate)) * (0.3 + alb * 2.0);
+  }
+  gl_FragColor = vec4(mix(c, fogged(c, vD), uFogK), 1.0); }`;
   const FS_MODEL = FS_COMMON + `
 uniform sampler2D map; uniform vec3 uLight, uKey, uMul, uAmb, uEye, uAdd; uniform float uDynK, uFogK, uFlat;
 varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
@@ -547,28 +580,42 @@ void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoot
   const vmMat = modelMat(0, 0, [0.4, 0.8, 0.45]); vmMat.uniforms.uVMW = U.camW;      // the gun lives in camera space; this puts its lighting in the world
   // every opponent in the match: one in 1v1, up to three in a free for all
   const ENE = [], TINTS = [[1, 1, 1], [1.2, 0.8, 0.66], [0.68, 0.9, 1.25]]; let tintN = 0;
+  // a skinned body material that shares the plain one's uniforms, so tint and lighting updates reach both
+  const rigMatFor = (mat) => () => new THREE.ShaderMaterial({ uniforms: Object.assign({}, mat.uniforms, { tmap: { value: Human.tex }, nmap: { value: Human.nrm } }), vertexShader: VS_RIG, fragmentShader: FS_RIG });
+  function setModel(o, rig) {
+    if (o.model) { scene.remove(o.model.root); o.model.root.traverse(m => { if (m.geometry && !m.isSkinnedMesh) m.geometry.dispose(); }); if (o.model.dispose) o.model.dispose(); }
+    const model = rig ? Human.make(o.mat, rigMatFor(o.mat)) : Models.soldier(o.mat); model.root.traverse(q => q.layers.enable(3)); model.root.rotation.order = 'YXZ'; scene.add(model.root); o.model = model;
+  }
   function mkEnemy(id) {
-    const mat = modelMat(1, 1, [0.3, 0.8, 0.5]); mat.uniforms.uFlat.value = 0; const model = Models.soldier(mat); model.root.traverse(q => q.layers.enable(3)); mat.uniforms.uMul.value.set(...TINTS[tintN++ % TINTS.length]);
-    model.root.rotation.order = 'YXZ'; scene.add(model.root);
-    const o = { id, e: mkEnt(), mat, model, L: [0.3, 0.3, 0.3], snaps: [], lastEv: -1, seen: null, name: 'ENEMY', kills: 0, streak: 0, step: 0, bot: false };
-    ENE.push(o); return o;
+    const mat = modelMat(1, 1, [0.3, 0.8, 0.5]); mat.uniforms.uFlat.value = 0; mat.uniforms.uMul.value.set(...TINTS[tintN++ % TINTS.length]);
+    const o = { id, e: mkEnt(), mat, model: null, L: [0.3, 0.3, 0.3], snaps: [], lastEv: -1, seen: null, name: 'ENEMY', kills: 0, streak: 0, step: 0, bot: false };
+    setModel(o, Human.ready); ENE.push(o); return o;
   }
   function dropEnemy(o) {
-    scene.remove(o.model.root); o.model.root.traverse(m => { if (m.geometry) m.geometry.dispose(); }); o.mat.dispose();
+    scene.remove(o.model.root); o.model.root.traverse(m => { if (m.geometry && !m.isSkinnedMesh) m.geometry.dispose(); }); if (o.model.dispose) o.model.dispose(); o.mat.dispose();
     const i = ENE.indexOf(o); if (i >= 0) ENE.splice(i, 1);
   }
   const sameId = (a, b) => a != null && b != null && String(a) === String(b);
   const vmHolder = new THREE.Group(); vmScene.add(vmHolder);
   const flashMat = new THREE.MeshBasicMaterial({ map: Assets.flash(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-  const VM = WEAPONS.map((w, i) => {
-    const v = Models.weapon(i, vmMat, true); vmHolder.add(v.g);
-    if (!w.melee && !w.thrown) { v.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), flashMat); v.flash.position.set(w.muz[0], w.muz[1], w.muz[2] - 0.06); v.flash.visible = false; v.g.add(v.flash); }
-    return v;
-  });
-  VM[KNIFE].g.rotation.set(0.2, 0.35, -0.3); VM[MOLOTOV].g.rotation.set(0.12, 0.3, -0.18);
   const haloTex = Assets.halo(); haloTexLate = () => haloTex;
   const flameSprite = (s) => { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffa23c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.scale.set(s, s, 1); return f; };
-  const vmFlame = flameSprite(0.11); vmFlame.position.set(...VM[MOLOTOV].tip); VM[MOLOTOV].g.add(vmFlame);
+  const vmFlame = flameSprite(0.11), VM = [];
+  // The weapons in your own hands. Built once with drawn arms, then again without them when the rigged arms have loaded.
+  function buildVM(noArms) {
+    for (const v of VM) { vmHolder.remove(v.g); v.g.traverse(q => { if (q.geometry) q.geometry.dispose(); }); }
+    VM.length = 0; Models.setNoArms(noArms);
+    WEAPONS.forEach((w, i) => {
+      const v = Models.weapon(i, vmMat, true); vmHolder.add(v.g); v.g.visible = false;
+      if (!w.melee && !w.thrown) { v.flash = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), flashMat); v.flash.position.set(w.muz[0], w.muz[1], w.muz[2] - 0.06); v.flash.visible = false; v.g.add(v.flash); }
+      if (noArms && v.larm) v.larm.visible = false;
+      VM.push(v);
+    });
+    Models.setNoArms(false);
+    VM[KNIFE].g.rotation.set(0.2, 0.35, -0.3); VM[MOLOTOV].g.rotation.set(0.12, 0.3, -0.18);
+    vmFlame.position.set(...VM[MOLOTOV].tip); VM[MOLOTOV].g.add(vmFlame);
+  }
+  buildVM(false);
   const propMat = modelMat(1, 1, [0.3, 0.8, 0.5]); propMat.uniforms.uFlat.value = 0;
 
   function accel(e, wx, wz, wish, a, dt) {
@@ -1237,6 +1284,7 @@ void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoot
     }
     if (W.melee && P.swingT >= 0) { const q = Math.sin(Math.PI * Math.min(1, P.swingT / W.rate * 1.7)); x -= 0.3 * q; y += 0.03 * q; z -= 0.1 * q; ry += 1.0 * q; rz += 0.9 * q; rx -= 0.25 * q; }
     vmHolder.position.set(x, y, z); vmHolder.rotation.set(rx, ry, rz);
+    if (G.fpArms) { vmHolder.updateMatrixWorld(true); Human.poseArms(G.fpArms, v, wi); }
     const scoped = W.scope && P.adsT > 0.93 && P.alive;
     G.showVM = P.alive && !scoped;
     postMat.uniforms.scope.value = scoped ? 1 : 0;
@@ -1247,7 +1295,7 @@ void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoot
     // enemy
     for (const o of ENE) {
       const e = o.e, m = o.model;
-      m.root.position.set(e.x, e.y, e.z); m.root.rotation.y = e.yaw; Models.poseSoldier(m, e, dt);
+      m.root.position.set(e.x, e.y, e.z); m.root.rotation.y = e.yaw; if (m.rig) Human.pose(m, e, dt); else Models.poseSoldier(m, e, dt);
       G.world.lightAt(e.x, e.y + 1.1, e.z, tmpL);
       for (let i = 0; i < 3; i++) o.L[i] += (Math.max(tmpL[i], 0.12) + 0.06 - o.L[i]) * Math.min(1, dt * 8);
       o.mat.uniforms.uLight.value.set(o.L[0], o.L[1], o.L[2]);
@@ -1503,6 +1551,7 @@ void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoot
     H.bar = $('classbar');
     G.roomWait = !!(window.claude && window.claude.use); setTimeout(() => { G.roomWait = false; syncNet(); }, 12000);
     $('build').textContent = window.PANELKA_BUILD ? 'Build ' + String(window.PANELKA_BUILD).slice(-5) + ' · everyone in a room needs the same build' : '';
+    Human.load('models/', () => { for (const o of ENE) setModel(o, true); buildVM(true); G.fpArms = Human.makeArms(rigMatFor(vmMat)); vmScene.add(G.fpArms.root); G.rigOn = 1; });
     Assets.loadHD('tex/', (name, T) => {
       const m = worldMats[name]; if (m && m.uniforms.uHasN) { m.uniforms.map.value = T.tex; m.uniforms.nmap.value = T.nrm; m.uniforms.uHasN.value = 1; }
       if (name === 'snow') { U.snowMap.value = T.tex; U.snowN.value = T.nrm; }
