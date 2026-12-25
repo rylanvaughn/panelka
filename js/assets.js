@@ -228,6 +228,19 @@ const Assets = (() => {
   };
 
   const TEX = {}, K = 4; // textures are drawn at four times their logical size
+  // surfaces that have a generated high resolution colour map and a normal + roughness map in tex/
+  const HD = ['concrete', 'brick', 'fbrick', 'panel', 'asphalt', 'snow', 'slab', 'metal_g', 'metal_r', 'container', 'gdoor', 'crate', 'tile', 'floor_tile', 'ceiling', 'metal_dark', 'pipe_y', 'wood', 'car', 'door', 'shutter', 'warn', 'kiosk'];
+  let aniso = 1, flatN = null;
+  // The canvas textures above are what you see first; these replace them as each file arrives. If the files cannot be
+  // read (opened straight from disk, say) the game simply keeps the canvas ones.
+  function loadHD(base, onOne) {
+    const L = new THREE.TextureLoader();
+    const prep = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.premultiplyAlpha = false; t.colorSpace = THREE.NoColorSpace; return t; };
+    for (const name of HD) {
+      const T = TEX[name]; if (!T) continue;
+      L.load(base + name + '.webp', (t) => L.load(base + name + '_n.jpg', (n) => { T.tex = prep(t); T.nrm = prep(n); T.hd = true; onOne(name, T); }, undefined, () => {}), undefined, () => {});
+    }
+  }
   function build() {
     let seed = 1337;
     for (const name in D) {
@@ -245,8 +258,9 @@ const Assets = (() => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter;
       t.minFilter = d.alpha ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter; t.generateMipmaps = !d.alpha;
       t.premultiplyAlpha = false;
-      TEX[name] = { tex: t, tile: d.tile || [1, 1], emis: d.emis || 0, fit: !d.tile };
+      TEX[name] = { tex: t, tile: d.tile || [1, 1], emis: d.emis || 0, fit: !d.tile, nrm: null, hd: false };
     }
+    flatN = new THREE.DataTexture(new Uint8Array([128, 128, 210, 255]), 1, 1); flatN.needsUpdate = true;
   }
 
   function radial(size, stops) {
@@ -460,7 +474,8 @@ const Assets = (() => {
   return {
     rng, build, Snd,
     tex: (n) => TEX[n] || TEX.concrete,
-    setAniso(n) { for (const k in TEX) { TEX[k].tex.anisotropy = n; TEX[k].tex.needsUpdate = true; } },
+    setAniso(n) { aniso = n; for (const k in TEX) { TEX[k].tex.anisotropy = n; TEX[k].tex.needsUpdate = true; } },
+    loadHD, flatN: () => flatN,
     halo: () => radial(64, [[0, 'rgba(255,255,255,1)'], [0.15, 'rgba(255,255,255,.5)'], [0.45, 'rgba(255,255,255,.12)'], [1, 'rgba(255,255,255,0)']]),
     hole: () => radial(16, [[0, '#0a0a0a'], [0.35, '#3a3a3a'], [0.7, '#bdbdbd'], [1, '#ffffff']]),
     flash: flashTex

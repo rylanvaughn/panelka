@@ -11,12 +11,12 @@
   const DIFF = [{ react: 0.8, err: 0.085, turn: 3.5, dmg: 0.55 }, { react: 0.48, err: 0.05, turn: 6, dmg: 0.8 }, { react: 0.24, err: 0.024, turn: 11, dmg: 1 }];
 
   /* ---------------- settings ---------------- */
-  const S = { name: '', sens: 1, raw: 1, gfx: 1, gfxLock: 0, fov: 110, fovMax: 0, vol: 0.7, bright: 1, res: 720, diff: 1, map: 0, cls: 0 };
+  const S = { name: '', sens: 1, raw: 1, gfx: 1, gfxLock: 0, fov: 110, fovMax: 0, resUp: 0, vol: 0.7, bright: 1, res: 1080, diff: 1, map: 0, cls: 0 };
   try {
     const o = JSON.parse(localStorage.getItem('panelka2') || '{}');
     for (const k in S) if (typeof o[k] === typeof S[k]) S[k] = o[k];
   } catch (e) {}
-  S.sens = clamp(+S.sens || 1, 0.2, 10); S.raw = S.raw ? 1 : 0; S.gfx = S.gfx ? 1 : 0; S.fov = clamp(+S.fov || 110, 70, 110);
+  S.sens = clamp(+S.sens || 1, 0.2, 10); S.raw = S.raw ? 1 : 0; S.gfx = S.gfx ? 1 : 0; if (!S.resUp) { S.resUp = 1; if (S.res === 720 && S.gfx) S.res = 1080; } S.fov = clamp(+S.fov || 110, 70, 110);
   // everyone starts on the widest view once, including players with an older saved setting; the slider still lowers it after that
   if (!S.fovMax) { S.fov = 110; S.fovMax = 1; try { localStorage.setItem('panelka2', JSON.stringify(S)); } catch (e) {} } S.vol = clamp(+S.vol, 0, 1); S.bright = clamp(+S.bright || 1, 0.6, 1.6);
   S.diff = clamp(S.diff | 0, 0, 2); S.map = clamp(S.map | 0, 0, 3); S.cls = clamp(S.cls | 0, 0, 3);
@@ -40,6 +40,7 @@
   const FS_COMMON = `
 uniform vec3 fogCol; uniform float fogNear, fogFar; uniform vec4 dynPos[4]; uniform vec3 dynCol[4];
 uniform vec3 sunDir, sunCol; uniform sampler2D shadowMap; uniform mat4 shadowMat; uniform float uHQ, uTime;
+uniform vec4 lpPos[8]; uniform vec3 lpCol[8]; uniform samplerCube lpSh0, lpSh1, lpSh2, lpSh3, lpSh4, lpSh5, lpSh6, lpSh7;
 vec3 dyn(vec3 w, vec3 n){ vec3 l = vec3(0.0);
   for (int i = 0; i < 4; i++) { vec3 d = dynPos[i].xyz - w; float dist = length(d); float a = max(0.0, 1.0 - dist / dynPos[i].w);
     l += dynCol[i] * a * a * (0.3 + 0.7 * max(dot(n, d / max(dist, 0.001)), 0.0)); }
@@ -55,7 +56,6 @@ float vnoise(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
              mix(mix(h13(i + vec3(0, 0, 1)), h13(i + vec3(1, 0, 1)), f.x), mix(h13(i + vec3(0, 1, 1)), h13(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float fbm(vec3 p){ return vnoise(p) * 0.55 + vnoise(p * 2.13 + 7.1) * 0.3 + vnoise(p * 4.7 + 3.3) * 0.15; }
 float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
-// bump mapping without tangents: tilt the normal by the screen space slope of a height value
 vec3 bumpN(vec3 n, vec3 w, float h, float k){ vec3 dx = dFdx(w), dy = dFdy(w); float hx = dFdx(h), hy = dFdy(h);
   vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); if (abs(det) < 1e-12) return n;
   return normalize(abs(det) * n - k * sign(det) * (hx * r1 + hy * r2)); }
@@ -70,55 +70,109 @@ float sunShadow(vec3 w, vec3 n, float jit){
   float pen = clamp((p.z - bs / bn) * 280.0, 1.3, 9.0) * tx, lit = 0.0;
   for (int i = 0; i < 12; i++) { float a = ang + float(i) * 2.4, r = sqrt((float(i) + 0.5) / 12.0) * pen;
     lit += step(p.z - bias, texture2D(shadowMap, p.xy + vec2(cos(a), sin(a)) * r).r); }
-  return lit / 12.0; }`;
+  return lit / 12.0; }
+// lamp shadow: each lamp has a cube map of how far its light travels in every direction; six jittered taps soften the edge
+float cubeSh(samplerCube m, vec3 tf, float far, float jit){
+  float d = length(tf); vec3 dir = tf / d; float cur = d / far - 0.0035 - 0.01 * d / far;
+  vec3 t1 = normalize(cross(dir, abs(dir.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), t2 = cross(dir, t1); float lit = 0.0;
+  for (int i = 0; i < 6; i++) { float a = jit * 6.2832 + float(i) * 1.0472, rr = 0.007 + 0.016 * fract(float(i) * 0.618 + jit);
+    vec2 s = textureLod(m, dir + (t1 * cos(a) + t2 * sin(a)) * rr, 0.0).rg; lit += step(cur, s.r + s.g / 255.0); }
+  return lit / 6.0; }
+// the eight shadowed lamps. N is the shading normal, Ng the true surface normal, wrap softens the falloff for snow and skin
+void lamps(vec3 P, vec3 N, vec3 Ng, vec3 V, float shin, float wrap, float jit, out vec3 dif, out vec3 spc){ dif = vec3(0.0); spc = vec3(0.0);
+  { vec3 tf = P - lpPos[0].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[0].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[0] * a * a * face * cubeSh(lpSh0, tf + Ng * 0.07, lpPos[0].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[1].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[1].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[1] * a * a * face * cubeSh(lpSh1, tf + Ng * 0.07, lpPos[1].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[2].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[2].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[2] * a * a * face * cubeSh(lpSh2, tf + Ng * 0.07, lpPos[2].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[3].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[3].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[3] * a * a * face * cubeSh(lpSh3, tf + Ng * 0.07, lpPos[3].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[4].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[4].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[4] * a * a * face * cubeSh(lpSh4, tf + Ng * 0.07, lpPos[4].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[5].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[5].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[5] * a * a * face * cubeSh(lpSh5, tf + Ng * 0.07, lpPos[5].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[6].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[6].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[6] * a * a * face * cubeSh(lpSh6, tf + Ng * 0.07, lpPos[6].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+  { vec3 tf = P - lpPos[7].xyz; float dist = length(tf), a = max(0.0, 1.0 - dist / lpPos[7].w);
+    if (a > 0.0) { vec3 L = -tf / dist; float nl = dot(N, L), face = clamp(dot(Ng, L) * 6.0 + 0.5, 0.0, 1.0);
+      if (face > 0.0) { vec3 c = lpCol[7] * a * a * face * cubeSh(lpSh7, tf + Ng * 0.07, lpPos[7].w * 1.05, jit);
+        dif += c * mix(max(nl, 0.0) * 0.85 + 0.15, clamp((nl + 0.5) / 1.5, 0.0, 1.0), wrap); spc += c * pow(max(dot(N, normalize(L + V)), 0.0), shin); } } }
+}
+vec3 lampSpec(vec3 P, vec3 N, vec3 V, float shin){ vec3 s = vec3(0.0);
+  for (int i = 0; i < 8; i++) { vec3 d = lpPos[i].xyz - P; float dist = length(d), a = max(0.0, 1.0 - dist / lpPos[i].w); s += lpCol[i] * a * a * pow(max(dot(N, normalize(d / dist + V)), 0.0), shin); }
+  return s; }`;
   const VS_WORLD = `
-attribute vec3 bake; attribute vec3 bdir; varying vec2 vUv; varying vec3 vB; varying vec3 vBD; varying vec3 vW; varying vec3 vN; varying float vD;
-void main(){ vUv = uv; vB = bake; vBD = bdir; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normal;
+attribute vec4 bake; attribute vec4 bamb; varying vec2 vUv; varying vec4 vB; varying vec4 vA; varying vec3 vW; varying vec3 vN; varying float vD;
+void main(){ vUv = uv; vB = bake; vA = bamb; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normal;
   vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
   const FS_WORLD = FS_COMMON + `
-uniform sampler2D map; uniform int emis; uniform vec4 uMatl;       // bump strength, roughness, noise scale, scattering
-varying vec2 vUv; varying vec3 vB; varying vec3 vBD; varying vec3 vW; varying vec3 vN; varying float vD;
+uniform sampler2D map, nmap, snowMap, snowN; uniform int emis; uniform vec4 uMatl;       // bump strength, roughness, noise scale, scattering
+uniform float uHasN, uSnow, uCover;
+varying vec2 vUv; varying vec4 vB; varying vec4 vA; varying vec3 vW; varying vec3 vN; varying float vD;
 void main(){ vec4 t = texture2D(map, vUv); if (t.a < 0.5) discard; vec3 c;
-  if (emis == 3) c = vB;
+  if (emis == 3) c = vB.rgb;
   else if (emis == 2) c = t.rgb;
   else {
     float lum = dot(t.rgb, vec3(0.3, 0.59, 0.11));
-    if (uHQ < 0.5) { vec3 l = vB + dyn(vW, vN); c = t.rgb * l * 2.0; }
+    if (uHQ < 0.5) { vec3 l = vB.rgb + dyn(vW, vN); c = t.rgb * l * 2.0; }
     else {
-      vec3 N = normalize(vN), V = normalize(cameraPosition - vW); float fade = 1.0 / (1.0 + vD * 0.06);
-      float nz = fbm(vW * uMatl.z), wetN = vnoise(vW * 0.42 + 11.0);
-      // normal map: procedural grain plus the texture's own light and dark as height
-      vec3 Np = bumpN(N, vW, nz * 0.012 + lum * 0.02, uMatl.x * fade);
-      // roughness map: grain varies it, and flat ground gets slick patches where water froze
-      float wet = smoothstep(0.56, 0.74, wetN) * step(0.6, N.y) * (1.0 - uMatl.w);
-      float rough = clamp(uMatl.y + (nz - 0.5) * 0.4 - wet * uMatl.y * 0.7, 0.05, 1.0), shin = mix(240.0, 5.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
-      // baked light, re-aimed around its main direction by the bumped normal
-      float df = min(length(vBD), 0.95); vec3 D = df > 0.01 ? normalize(vBD) : N;
-      float rel = df * clamp(max(dot(Np, D), 0.0) / max(dot(N, D), 0.14), 0.0, 2.2);
-      vec3 l = vB * (1.0 - df + rel), sp = vB * df * pow(max(dot(Np, normalize(D + V)), 0.0), shin) * sk * 3.2;
-      // key light with soft shadow
-      if (sunCol.g > 0.0) {
-        float sh = sunShadow(vW, N, ign(gl_FragCoord.xy)), ndl = dot(Np, sunDir);
-        float dif = uMatl.w > 0.0 ? clamp((ndl + 0.4) / 1.4, 0.0, 1.0) : max(ndl, 0.0);
-        l += sunCol * dif * sh; sp += sunCol * sh * pow(max(dot(Np, normalize(sunDir + V)), 0.0), shin) * sk * 3.0;
-        // subsurface: snow lets light travel a little way under the surface, so shadow edges glow cold instead of cutting hard
-        l += sunCol * uMatl.w * vec3(0.3, 0.5, 0.85) * 0.6 * (1.0 - sh) * (0.4 + 0.6 * max(N.y, 0.0));
+      vec3 N = normalize(vN), V = normalize(cameraPosition - vW), alb = t.rgb, Np; float fade = 1.0 / (1.0 + vD * 0.06), rough, sss = uMatl.w, jit = ign(gl_FragCoord.xy);
+      if (uHasN > 0.5) {
+        // normal map in tangent space; the tangent frame comes from how the texture is stretched across the surface
+        vec3 nt = texture2D(nmap, vUv).xyz, dp1 = dFdx(vW), dp2 = dFdy(vW); vec2 du1 = dFdx(vUv), du2 = dFdy(vUv);
+        vec3 p2 = cross(dp2, N), p1 = cross(N, dp1), T = p2 * du1.x + p1 * du2.x, B = p2 * du1.y + p1 * du2.y; float inv = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
+        vec2 xy = (nt.xy * 2.0 - 1.0) * uMatl.x; Np = normalize(T * inv * xy.x - B * inv * xy.y + N * sqrt(max(1.0 - dot(xy, xy), 0.05))); rough = nt.z;
+      } else {
+        float nz = fbm(vW * uMatl.z); Np = bumpN(N, vW, nz * 0.012 + lum * 0.02, uMatl.x * fade * 0.6); rough = clamp(uMatl.y + (nz - 0.5) * 0.4, 0.05, 1.0);
       }
-      l += vB * uMatl.w * 0.1;
-      l += dyn(vW, Np); sp += dynSpec(vW, Np, V, shin) * sk;
-      // fresnel: at grazing angles every surface mirrors the sky a little, slick ones a lot
+      float big = fbm(vec3(vW.xz * 0.3, 1.7)), det = vnoise(vec3(vW.xz * 2.3, 4.0));
+      if (N.y > 0.6) {
+        // weather: flat ground freezes into slick patches, and snow settles on anything open to the sky
+        float wet = smoothstep(0.56, 0.72, vnoise(vW * 0.42 + 11.0)) * (1.0 - sss); rough = mix(rough, 0.07, wet * 0.8); alb *= 1.0 - wet * 0.35;
+        if (uSnow > 0.5) {
+          float cov = smoothstep(uCover, uCover + 0.11, big + (det - 0.5) * 0.2 + (1.0 - lum) * 0.05) * vB.a * smoothstep(0.6, 0.9, N.y);
+          vec2 suv = vW.xz * 0.2; vec3 sa = texture2D(snowMap, suv).rgb, sn = texture2D(snowN, suv).xyz;
+          if (sss > 0.5) { alb = mix(alb * vec3(0.42, 0.46, 0.52), alb, cov); rough = mix(0.12, rough, cov); sss = cov; }          // snow field: thin spots show packed ice
+          else { alb = mix(alb, sa * 0.84, cov); rough = mix(rough, sn.z, cov); Np = normalize(mix(Np, normalize(vec3(sn.x * 2.0 - 1.0, 2.2, 1.0 - sn.y * 2.0)), cov)); sss = cov; }
+        }
+      }
+      float shin = mix(240.0, 5.0, sqrt(clamp(rough, 0.0, 1.0))), sk = (1.0 - rough) * (1.0 - rough);
+      vec3 dif, spc; lamps(vW, Np, N, V, shin, sss, jit, dif, spc);
+      float occ = mix(1.0, vA.a, 0.55);
+      vec3 l = vA.rgb * (0.86 + 0.28 * Np.y) + dif * occ, sp = spc * sk * 3.0 * occ;
+      if (sunCol.g > 0.0) {
+        float sh = sunShadow(vW, N, jit), ndl = dot(Np, sunDir), df = mix(max(ndl, 0.0), clamp((ndl + 0.4) / 1.4, 0.0, 1.0), sss);
+        l += sunCol * df * sh; sp += sunCol * sh * pow(max(dot(Np, normalize(sunDir + V)), 0.0), shin) * sk * 3.0;
+        l += sunCol * sss * vec3(0.3, 0.5, 0.85) * 0.6 * (1.0 - sh) * (0.4 + 0.6 * max(N.y, 0.0));      // light bleeding through snow into its own shadow
+      }
+      l += vA.rgb * sss * 0.12 + dyn(vW, Np); sp += dynSpec(vW, Np, V, shin) * sk;
       float F = pow(1.0 - max(dot(Np, V), 0.0), 5.0);
-      c = t.rgb * l * 2.0 + sp + fogCol * F * (0.04 + sk * 1.7);
-      if (uMatl.w > 0.0) c += (l + sp) * step(0.994, h13(floor(vW * 60.0))) * fade * fade * 2.2 * max(dot(Np, V), 0.0);     // snow glitter
+      c = alb * l * 2.0 + sp + fogCol * F * (0.04 + sk * 1.7) * occ;
+      if (sss > 0.3) c += (l + sp) * step(0.994, h13(floor(vW * 60.0))) * fade * fade * 2.2 * max(dot(Np, V), 0.0) * sss;
     }
     if (emis == 1) { float e = smoothstep(0.5, 0.72, lum); c = mix(c, t.rgb * 1.1, e); } }
   gl_FragColor = vec4(fogged(c, vD), 1.0); }`;
   const VS_MODEL = `
-attribute vec4 tint; varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
-void main(){ vUv = uv; vT = tint; vO = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal);
-  vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
+attribute vec4 tint; uniform mat4 uVMW; varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
+void main(){ vUv = uv; vT = tint; vO = position; vec4 m = modelMatrix * vec4(position, 1.0), w = uVMW * m; vW = w.xyz; vN = normalize(mat3(uVMW) * (mat3(modelMatrix) * normal));
+  vec4 mv = viewMatrix * m; vD = -mv.z; gl_Position = projectionMatrix * mv; }`;
   const FS_MODEL = FS_COMMON + `
-uniform sampler2D map; uniform vec3 uLight; uniform vec3 uKey; uniform vec3 uMul; uniform float uDynK, uFogK, uFlat, uSunK;
+uniform sampler2D map; uniform vec3 uLight, uKey, uMul, uAmb, uEye, uAdd; uniform float uDynK, uFogK, uFlat;
 varying vec2 vUv; varying vec4 vT; varying vec3 vW; varying vec3 vN; varying vec3 vO; varying float vD;
 void main(){ vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : normalize(vN); vec3 t = texture2D(map, vUv).rgb;
   float gr = texture2D(map, vec2(vUv.x * 0.1, vUv.y * 1.6)).g;                       // stretched noise reads as wood grain
@@ -129,26 +183,23 @@ void main(){ vec3 n = uFlat > 0.5 ? normalize(cross(dFdx(vW), dFdy(vW))) : norma
     float sp = pow(max(dot(n, normalize(uKey + vec3(0.0, 0.25, 1.0))), 0.0), 22.0) * (0.35 - 0.25 * wood);
     vec3 l = uLight * k + dyn(vW, n) * uDynK; c = alb * l * 2.0 + uLight * sp;
   } else {
-    vec3 V = normalize(cameraPosition - vW); float nz = fbm(vO * 150.0);
-    n = bumpN(n, vW, nz * 0.0004 + gr * 0.0012 * wood, 1.0 - skin * 0.75);                 // parkerised grain on steel, pores in wood
-    float rough = clamp(mix(mix(0.4, 0.72, wood), 0.5, skin) + (nz - 0.5) * 0.3, 0.08, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
-    float kd = dot(n, uKey), k = 0.5 + 0.5 * mix(max(kd, 0.0), clamp((kd + 0.6) / 1.6, 0.0, 1.0), skin) + 0.12 * max(n.y, 0.0);
-    vec3 l = uLight * k + dyn(vW, n) * uDynK, sp = uLight * pow(max(dot(n, normalize(uKey + V)), 0.0), shin) * sk * 1.2 + dynSpec(vW, n, V, shin) * sk * uDynK;
+    // lit by the same lamps, moon and fire as the world, so a gun or a figure darkens when it steps into shadow
+    vec3 ng = n, V = normalize(uEye - vW); float nz = fbm(vO * 150.0), jit = ign(gl_FragCoord.xy);
+    n = bumpN(n, vW, nz * 0.0004 + gr * 0.0012 * wood, 1.0 - skin * 0.75);
+    float rough = clamp(mix(mix(0.38, 0.72, wood), 0.5, skin) + (nz - 0.5) * 0.3, 0.08, 1.0), shin = mix(200.0, 6.0, sqrt(rough)), sk = (1.0 - rough) * (1.0 - rough);
+    vec3 dif, spc; lamps(vW, n, ng, V, shin, skin * 0.8, jit, dif, spc);
+    vec3 l = uAmb * (0.75 + 0.35 * n.y) + uAdd + dif + dyn(vW, n) * uDynK, sp = spc * sk * 2.4 + dynSpec(vW, n, V, shin) * sk * uDynK + uAdd * pow(max(dot(n, normalize(vec3(0.2, 0.6, 0.5) + V)), 0.0), shin) * sk;
     float sh = 0.0;
-    if (uSunK > 0.0 && sunCol.g > 0.0) { sh = sunShadow(vW, n, ign(gl_FragCoord.xy)); l += sunCol * max(dot(n, sunDir), 0.0) * sh; sp += sunCol * sh * pow(max(dot(n, normalize(sunDir + V)), 0.0), shin) * sk * 2.5; }
-    // subsurface: skin glows red along the edge of the light and when a light sits behind it
-    vec3 bleed = vec3(0.9, 0.22, 0.12) * skin;
-    l += uLight * bleed * 0.55 * pow(1.0 - abs(kd), 2.0);
-    for (int i = 0; i < 4; i++) { vec3 d = normalize(dynPos[i].xyz - vW); float a = max(0.0, 1.0 - distance(dynPos[i].xyz, vW) / dynPos[i].w); l += dynCol[i] * bleed * a * a * uDynK * pow(max(dot(V, -d), 0.0), 3.0) * 0.8; }
-    // fresnel rim: light wraps the silhouette, which also keeps a figure readable against a dark wall
+    if (sunCol.g > 0.0) { sh = sunShadow(vW, ng, jit); l += sunCol * max(dot(n, sunDir), 0.0) * sh; sp += sunCol * sh * pow(max(dot(n, normalize(sunDir + V)), 0.0), shin) * sk * 2.5; }
+    vec3 bleed = vec3(0.9, 0.22, 0.12) * skin; l += dif * bleed * 0.35;                                                   // skin scatters a little red
     float F = pow(1.0 - max(dot(n, V), 0.0), 3.0);
-    c = alb * l * 2.0 + sp + (uLight * 1.1 + sunCol * sh * 1.6 + dyn(vW, n) * uDynK * 0.6) * F * (0.16 + 0.3 * sk + 0.25 * skin);
+    c = alb * l * 2.0 + sp + (uAmb * 1.4 + dif * 0.5 + sunCol * sh * 1.6 + uAdd) * F * (0.16 + 0.3 * sk + 0.25 * skin);
   }
   gl_FragColor = vec4(mix(c, fogged(c, vD), uFogK), 1.0); }`;
   // glass, ice and standing water: draw what is behind them, bent by the surface, then add what they mirror
   const FS_REFR = FS_COMMON + `
 uniform sampler2D map, grab; uniform vec2 res; uniform vec3 uTint; uniform vec4 uR;      // bend strength, frost, ripple scale, organic outline
-varying vec2 vUv; varying vec3 vB; varying vec3 vBD; varying vec3 vW; varying vec3 vN; varying float vD;
+varying vec2 vUv; varying vec4 vB; varying vec4 vA; varying vec3 vW; varying vec3 vN; varying float vD;
 void main(){
   if (uR.w > 0.5 && vnoise(vW * 0.6 + 3.0) + vnoise(vW * 1.7) * 0.35 < 0.72) discard;
   vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
@@ -158,12 +209,11 @@ void main(){
   vec2 suv = gl_FragCoord.xy / res, o = dn * uR.x / (1.0 + vD * 0.1);
   vec3 bg = vec3(texture2D(grab, suv + o * 0.88).r, texture2D(grab, suv + o).g, texture2D(grab, suv + o * 1.12).b);
   float F = 0.03 + 0.97 * pow(1.0 - max(dot(Np, V), 0.0), 5.0);
-  float df = min(length(vBD), 0.95); vec3 D = df > 0.01 ? normalize(vBD) : N;
-  vec3 sp = vB * df * pow(max(dot(Np, normalize(D + V)), 0.0), 150.0) * 5.0 + dynSpec(vW, Np, V, 150.0);
+  vec3 sp = lampSpec(vW, Np, V, 150.0) * 4.0 + dynSpec(vW, Np, V, 150.0);
   if (uHQ > 0.5 && sunCol.g > 0.0) sp += sunCol * sunShadow(vW, N, ign(gl_FragCoord.xy)) * pow(max(dot(Np, normalize(sunDir + V)), 0.0), 220.0) * 6.0;
-  vec3 c = mix(bg * uTint, fogCol * 1.7 + vB * 0.3, F) + sp;
+  vec3 c = mix(bg * uTint, fogCol * 1.7 + vB.rgb * 0.3, F) + sp;
   float frost = texture2D(map, vUv).r * uR.y;
-  c = mix(c, (vB + dyn(vW, N)) * vec3(1.5, 1.65, 1.9), frost * 0.4);
+  c = mix(c, (vB.rgb + dyn(vW, N)) * vec3(1.5, 1.65, 1.9), frost * 0.4);
   gl_FragColor = vec4(fogged(c, vD), 1.0); }`;
   // hot air over a fire: the scene behind it, shimmering upward
   const FS_HAZE = FS_COMMON + `
@@ -236,8 +286,8 @@ void main(){
   c = pow(max(c * expo, 0.0), vec3(0.84));
   c = c / (1.0 + 0.12 * c * c);
   vec2 pc = floor(vUv * res);
-  c += (hash(pc) - 0.5) * 0.022;
-  c = floor(c * 64.0 + b4(pc)) / 64.0;
+  c += (hash(pc) - 0.5) * (uHQ > 0.5 ? 0.012 : 0.022);
+  if (uHQ > 0.5) c += (b4(pc) - 0.5) / 255.0; else c = floor(c * 64.0 + b4(pc)) / 64.0;
   c *= 1.0 - 0.4 * smoothstep(0.45, 0.98, r);
   c = mix(c, vec3(0.5, 0.02, 0.0), hurt * smoothstep(0.15, 0.8, r) * 0.8);
   gl_FragColor = vec4(c, 1.0); }`;
@@ -258,9 +308,22 @@ void main(){
     dynPos: { value: [new THREE.Vector4(0, -99, 0, 0.01), new THREE.Vector4(0, -99, 0, 0.01), new THREE.Vector4(0, -99, 0, 0.01), new THREE.Vector4(0, -99, 0, 0.01)] },
     dynCol: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     sunDir: { value: new THREE.Vector3(0, 1, 0) }, sunCol: { value: new THREE.Vector3() }, shadowMap: { value: null }, shadowMat: { value: new THREE.Matrix4() },
-    uHQ: { value: 1 }, uTime: { value: 0 }
+    uHQ: { value: 1 }, uTime: { value: 0 },
+    lpPos: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, -99, 0, 0.01)) }, lpCol: { value: Array.from({ length: 8 }, () => new THREE.Vector3()) },
+    snowMap: { value: null }, snowN: { value: null }, uSnow: { value: 0 }, amb: { value: new THREE.Vector3(0.1, 0.1, 0.12) }, eye: { value: new THREE.Vector3() }, camW: { value: new THREE.Matrix4() }
   };
-  const lit = (o) => Object.assign(o, { fogCol: U.fogCol, fogNear: U.fogNear, fogFar: U.fogFar, dynPos: U.dynPos, dynCol: U.dynCol, sunDir: U.sunDir, sunCol: U.sunCol, shadowMap: U.shadowMap, shadowMat: U.shadowMat, uHQ: U.uHQ, uTime: U.uTime });
+  // one cube map per shadowed lamp: red and green hold the distance the light reaches in each direction
+  const LSH = 384, lampRT = Array.from({ length: 8 }, () => new THREE.WebGLCubeRenderTarget(LSH, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }));
+  const lampCam = lampRT.map(t => { const c = new THREE.CubeCamera(0.05, 20, t); c.children.forEach(q => q.layers.set(4)); return c; });
+  lampRT.forEach((t, i) => { U['lpSh' + i] = { value: t.texture }; });
+  const distMat = new THREE.ShaderMaterial({ uniforms: { uLP: { value: new THREE.Vector3() }, uR: { value: 10 } }, side: THREE.DoubleSide,
+    vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: 'uniform vec3 uLP; uniform float uR; varying vec3 vW; void main(){ float d = clamp(length(vW - uLP) / uR, 0.0, 1.0); gl_FragColor = vec4(floor(d * 255.0) / 255.0, fract(d * 255.0), 0.0, 1.0); }' });
+  const IDENT = new THREE.Matrix4();
+  const lit = (o) => { Object.assign(o, { fogCol: U.fogCol, fogNear: U.fogNear, fogFar: U.fogFar, dynPos: U.dynPos, dynCol: U.dynCol, sunDir: U.sunDir, sunCol: U.sunCol, shadowMap: U.shadowMap, shadowMat: U.shadowMat, uHQ: U.uHQ, uTime: U.uTime, lpPos: U.lpPos, lpCol: U.lpCol });
+    for (let i = 0; i < 8; i++) o['lpSh' + i] = U['lpSh' + i]; return o; };
+  // how much snow settles on each surface when it is open to the sky: lower means more
+  const COVER = { asphalt: 0.57, slab: 0.5, snow: 0.27, concrete: 0.42, crate: 0.4, wood: 0.4, metal_g: 0.36, metal_r: 0.36, metal_dark: 0.38, container: 0.36, car: 0.34, brick: 0.4, panel: 0.4 };
   // per surface: bump strength, roughness, grain scale per metre, scattering
   const MATL = { concrete: [0.9, 0.86, 7, 0], panel: [0.55, 0.8, 6, 0], brick: [1.2, 0.88, 9, 0], fbrick: [1.0, 0.86, 8, 0], asphalt: [1.0, 0.5, 5, 0], snow: [0.7, 0.55, 2.4, 1], slab: [0.9, 0.8, 7, 0],
     metal_g: [0.4, 0.36, 15, 0], metal_r: [0.4, 0.36, 15, 0], container: [0.4, 0.4, 14, 0], gdoor: [0.45, 0.42, 14, 0], metal_dark: [0.35, 0.34, 16, 0], pipe_y: [0.3, 0.3, 16, 0], shutter: [0.4, 0.4, 14, 0], car: [0.15, 0.16, 18, 0],
@@ -268,24 +331,25 @@ void main(){
   // surfaces drawn in the refraction pass: tint, [bend, frost, ripple scale, organic outline]
   const REFR = { glass: [[0.5, 0.62, 0.7], [0.05, 0.25, 3.2, 0]], ice: [[0.72, 0.86, 1.0], [0.09, 1.0, 2.6, 1]], puddle: [[0.8, 0.85, 0.82], [0.05, 0.0, 1.6, 1]] };
   const SH = 2048, shadowRT = new THREE.WebGLRenderTarget(SH, SH, { depthTexture: new THREE.DepthTexture(SH, SH), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-  U.shadowMap.value = shadowRT.depthTexture;
+  U.shadowMap.value = shadowRT.depthTexture; U.snowMap.value = Assets.tex('snow').tex; U.snowN.value = Assets.flatN();
   const shadowCam = new THREE.OrthographicCamera(-30, 30, 30, -30, 1, 150); shadowCam.layers.set(3);
   const shadowDepth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  let grabRT = null, volRT = null; const grabU = { value: null }, resU = { value: new THREE.Vector2(640, 480) };
+  let haloTexLate = null, grabRT = null, volRT = null; const grabU = { value: null }, resU = { value: new THREE.Vector2(640, 480) };
   const worldMats = {};
   function worldMat(name) {
     if (worldMats[name]) return worldMats[name];
     const T = Assets.tex(name), R = REFR[name];
     if (R) { const m = worldMats[name] = new THREE.ShaderMaterial({ uniforms: lit({ map: { value: T.tex }, grab: grabU, res: resU, uTint: { value: new THREE.Vector3(...R[0]) }, uR: { value: new THREE.Vector4(...R[1]) } }), vertexShader: VS_WORLD, fragmentShader: FS_REFR }); m.userData.refr = true; return m; }
     return worldMats[name] = new THREE.ShaderMaterial({
-      uniforms: lit({ map: { value: T.tex }, emis: { value: T.emis }, uMatl: { value: new THREE.Vector4(...(MATL[name] || [0.7, 0.8, 8, 0])) } }),
+      uniforms: lit({ map: { value: T.tex }, nmap: { value: T.nrm || Assets.flatN() }, uHasN: { value: T.hd ? 1 : 0 }, snowMap: U.snowMap, snowN: U.snowN, uSnow: U.uSnow, uCover: { value: COVER[name] || 0.42 },
+        emis: { value: T.emis }, uMatl: { value: new THREE.Vector4(...(MATL[name] || [0.7, 0.8, 8, 0])) } }),
       vertexShader: VS_WORLD, fragmentShader: FS_WORLD
     });
   }
   function modelMat(dynK, fogK, key) {
     return new THREE.ShaderMaterial({
       uniforms: lit({ map: { value: Assets.tex('grit').tex }, uLight: { value: new THREE.Vector3(0.3, 0.3, 0.3) }, uKey: { value: new THREE.Vector3(...key).normalize() },
-        uDynK: { value: dynK }, uFogK: { value: fogK }, uFlat: { value: fogK }, uSunK: { value: fogK }, uMul: { value: new THREE.Vector3(1, 1, 1) } }),
+        uDynK: { value: dynK }, uFogK: { value: fogK }, uFlat: { value: fogK }, uMul: { value: new THREE.Vector3(1, 1, 1) }, uAmb: U.amb, uEye: U.eye, uVMW: { value: IDENT }, uAdd: { value: new THREE.Vector3() } }),
       vertexShader: VS_MODEL, fragmentShader: FS_MODEL
     });
   }
@@ -308,10 +372,45 @@ void main(){
   const hazeGeo = new THREE.PlaneGeometry(1, 1);
 
   const skyMat = new THREE.ShaderMaterial({
-    uniforms: { top: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() } }, side: THREE.BackSide, depthTest: false, depthWrite: false,
+    uniforms: { top: { value: new THREE.Vector3() }, hor: { value: new THREE.Vector3() }, moonDir: U.sunDir, uTime: U.uTime, uHQ: U.uHQ, uOpen: { value: 1 } }, side: THREE.BackSide, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); }',
-    fragmentShader: 'uniform vec3 top, hor; varying vec3 vP; void main(){ float h = normalize(vP).y; gl_FragColor = vec4(mix(hor, top, smoothstep(-0.04, 0.42, h)), 1.0); }'
+    fragmentShader: `uniform vec3 top, hor, moonDir; uniform float uTime, uHQ, uOpen; varying vec3 vP;
+float h13(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h13(vec3(i, 1.0)), h13(vec3(i + vec2(1, 0), 1.0)), f.x), mix(h13(vec3(i + vec2(0, 1), 1.0)), h13(vec3(i + vec2(1, 1), 1.0)), f.x), f.y); }
+void main(){ vec3 d = normalize(vP); float h = d.y; vec3 c = mix(hor, top, smoothstep(-0.04, 0.42, h));
+  if (uHQ > 0.5 && uOpen > 0.5) {
+    vec3 id = floor(d * 230.0); c += vec3(0.75, 0.82, 1.0) * step(0.9968, h13(id)) * smoothstep(0.04, 0.3, h) * (0.55 + 0.45 * sin(uTime * 2.0 + h13(id + 7.0) * 40.0)) * 0.9;
+    float md = max(dot(d, moonDir), 0.0); vec3 halo = vec3(0.3, 0.36, 0.5) * pow(md, 200.0) * 0.6 + vec3(0.1, 0.13, 0.2) * pow(md, 14.0) * 0.4;
+    c += vec3(0.95, 0.96, 1.0) * smoothstep(0.99925, 0.9995, md) * 1.7 + halo;
+    // one cloud deck overhead, drifting, lit silver near the moon and sodium orange over the city
+    vec2 uv = d.xz / max(h + 0.14, 0.06) * 0.85 + vec2(uTime * 0.006, uTime * 0.0035);
+    float cl = vn(uv) * 0.5 + vn(uv * 2.1 + 3.0) * 0.28 + vn(uv * 4.3 + 9.0) * 0.14 + vn(uv * 8.7) * 0.08; cl = smoothstep(0.46, 0.74, cl) * smoothstep(-0.03, 0.16, h);
+    vec3 cc = mix(hor * 1.6, vec3(0.1, 0.115, 0.16), smoothstep(0.0, 0.5, h)) + vec3(0.4, 0.45, 0.56) * pow(md, 5.0) * 0.45;
+    c = mix(c, cc, cl * 0.85);
+  }
+  gl_FragColor = vec4(c, 1.0); }`
   });
+  // the city beyond the map: dark blocks with lit windows, sinking into haze
+  const skylineMat = new THREE.ShaderMaterial({ uniforms: { map: { value: Assets.tex('panel').tex }, uAmb: U.amb, hor: skyMat.uniforms.hor },
+    vertexShader: 'varying vec2 vUv; varying float vD; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'uniform sampler2D map; uniform vec3 uAmb, hor; varying vec2 vUv; varying float vD; void main(){ vec3 t = texture2D(map, vUv).rgb; float e = smoothstep(0.5, 0.72, dot(t, vec3(0.3, 0.59, 0.11))), hz = clamp(vD / 230.0, 0.0, 1.0) * 0.7 + 0.22; vec3 c = mix(t * uAmb * 1.3, t * 0.95, e); gl_FragColor = vec4(mix(c, hor * 1.05, hz * (1.0 - e * 0.55)), 1.0); }' });
+  function buildSkyline(def, seed) {
+    const p = [], u = [], ix = [], rnd = (() => { let s = seed * 9301 + 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })(), beacons = [];
+    const quad = (a, b, c, d, w, h) => { const o = p.length / 3; p.push(...a, ...b, ...c, ...d); u.push(0, 0, w / 12, 0, w / 12, h / 6, 0, h / 6); ix.push(o, o + 1, o + 2, o, o + 2, o + 3, o, o + 2, o + 1, o, o + 3, o + 2); };
+    const block = (cx, cz, w, d, h) => { const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, y0 = -2;
+      quad([x0, y0, z1], [x1, y0, z1], [x1, h, z1], [x0, h, z1], w, h); quad([x1, y0, z0], [x0, y0, z0], [x0, h, z0], [x1, h, z0], w, h);
+      quad([x1, y0, z1], [x1, y0, z0], [x1, h, z0], [x1, h, z1], d, h); quad([x0, y0, z0], [x0, y0, z1], [x0, h, z1], [x0, h, z0], d, h); };
+    const N = 30, base = Math.max(def.half[0], def.half[1]);
+    for (let k = 0; k < N; k++) {
+      const a = (k + rnd() * 0.7) / N * Math.PI * 2, R = base + 42 + rnd() * 95, long = 22 + rnd() * 34, h = Math.round((15 + rnd() * 33) / 3) * 3, alongX = Math.abs(Math.sin(a)) > 0.6;
+      block(Math.cos(a) * R, Math.sin(a) * R, alongX ? long : 12, alongX ? 12 : long, h);
+    }
+    for (let k = 0; k < 3; k++) { const a = rnd() * 6.28, R = base + 70 + rnd() * 60, h = 55 + rnd() * 30, x = Math.cos(a) * R, z = Math.sin(a) * R; block(x, z, 4, 4, h); beacons.push([x, h + 1, z]); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.setIndex(ix);
+    const grp = new THREE.Group(), m = new THREE.Mesh(geo, skylineMat); m.frustumCulled = false; grp.add(m); grp.userData.beacons = [];
+    for (const b of beacons) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTexLate(), color: 0xff2a1a, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.position.set(b[0], b[1], b[2]); s.scale.set(7, 7, 1); grp.add(s); grp.userData.beacons.push(s); }
+    return grp;
+  }
   const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 16, 10), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
 
   function resize() {
@@ -439,7 +538,7 @@ void main(){
   const P = Object.assign(mkEnt(), { cls: 0, slot: 0, lastSlot: 2, throwT: -1, ammo: WEAPONS.map(() => 0), reloadT: -1, nextFire: 0, adsT: 0, ads: false, equipT: 0, boltT: 0, kickP: 0, vmKick: 0, swingT: -1, lastDmg: -9, lastFire: -9, stepDist: 0 });
   let E = mkEnt();   // the bot's body in bot mode
 
-  const vmMat = modelMat(0, 0, [0.4, 0.8, 0.45]);
+  const vmMat = modelMat(0, 0, [0.4, 0.8, 0.45]); vmMat.uniforms.uVMW = U.camW;      // the gun lives in camera space; this puts its lighting in the world
   // every opponent in the match: one in 1v1, up to three in a free for all
   const ENE = [], TINTS = [[1, 1, 1], [1.2, 0.8, 0.66], [0.68, 0.9, 1.25]]; let tintN = 0;
   function mkEnemy(id) {
@@ -461,7 +560,7 @@ void main(){
     return v;
   });
   VM[KNIFE].g.rotation.set(0.2, 0.35, -0.3); VM[MOLOTOV].g.rotation.set(0.12, 0.3, -0.18);
-  const haloTex = Assets.halo();
+  const haloTex = Assets.halo(); haloTexLate = () => haloTex;
   const flameSprite = (s) => { const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0xffa23c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); f.scale.set(s, s, 1); return f; };
   const vmFlame = flameSprite(0.11); vmFlame.position.set(...VM[MOLOTOV].tip); VM[MOLOTOV].g.add(vmFlame);
   const propMat = modelMat(1, 1, [0.3, 0.8, 0.5]); propMat.uniforms.uFlat.value = 0;
@@ -971,12 +1070,24 @@ void main(){
   }
 
   /* ---------------- maps and match flow ---------------- */
+  // render each lamp's cube shadow map once; the world does not move, so they never need redoing
+  function bakeLamps(W) {
+    const gl = renderer.getContext(); gl.depthRange(0, 1); scene.updateMatrixWorld(true); scene.overrideMaterial = distMat; renderer.autoClear = true; renderer.setClearColor(0xffffff, 1);
+    for (let i = 0; i < 8; i++) {
+      const L = W.lamps[i]; if (!L) { U.lpPos.value[i].set(0, -99, 0, 0.01); U.lpCol.value[i].set(0, 0, 0); continue; }
+      const c = lampCam[i], far = L.r * 1.05; c.position.set(L.p[0], L.p[1], L.p[2]); c.children.forEach(q => { q.far = far; q.updateProjectionMatrix(); });
+      distMat.uniforms.uLP.value.set(L.p[0], L.p[1], L.p[2]); distMat.uniforms.uR.value = far; c.update(renderer, scene);
+      U.lpPos.value[i].set(L.p[0], L.p[1], L.p[2], L.r); U.lpCol.value[i].set(L.c[0] * L.i, L.c[1] * L.i, L.c[2] * L.i);
+    }
+    scene.overrideMaterial = null; renderer.autoClear = false; renderer.setRenderTarget(null);
+  }
   function loadMap(i) {
     if (G.worldMesh) { scene.remove(G.worldMesh); G.worldMesh.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
     if (G.halos) { scene.remove(G.halos); G.halos.traverse(o => { if (o.material) o.material.dispose(); }); }
     const def = Maps.LIST[i], W = G.world = new Maps.World(def); G.mapIdx = i;
     G.worldMesh = W.buildMesh(worldMat); scene.add(G.worldMesh); G.refrN = 0;
-    for (const q of G.worldMesh.children) { if (q.material.userData.refr) { q.layers.set(2); G.refrN++; } else if (Assets.tex(q.userData.tex).emis !== 3) q.layers.enable(3); }
+    for (const q of G.worldMesh.children) { if (q.material.userData.refr) { q.layers.set(2); G.refrN++; } else if (Assets.tex(q.userData.tex).emis !== 3) { q.layers.enable(3); q.layers.enable(4); } }
+    U.uSnow.value = def.snow ? 1 : 0; U.amb.value.set(def.amb[0] * 1.25, def.amb[1] * 1.25, def.amb[2] * 1.25); bakeLamps(W);
     G.sun = null;
     if (def.sun) {       // moonlight: one shadow map covers the whole yard
       const d = new THREE.Vector3(...def.sun).normalize(), R = Math.hypot(def.half[0], def.half[1]) + 9; U.sunDir.value.copy(d); G.sun = def.sunCol || [0.085, 0.112, 0.185];
@@ -996,7 +1107,9 @@ void main(){
     }
     scene.add(G.halos);
     U.fogCol.value.setRGB(def.fog[0][0], def.fog[0][1], def.fog[0][2]); U.fogNear.value = def.fog[1]; U.fogFar.value = def.fog[2];
-    skyMat.uniforms.top.value.set(...def.sky[0]); skyMat.uniforms.hor.value.set(...def.sky[1]);
+    skyMat.uniforms.top.value.set(...def.sky[0]); skyMat.uniforms.hor.value.set(...def.sky[1]); skyMat.uniforms.uOpen.value = def.indoor ? 0 : 1;
+    if (G.skyline) { scene.remove(G.skyline); G.skyline.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isSprite) o.material.dispose(); }); G.skyline = null; }
+    if (!def.indoor) { G.skyline = buildSkyline(def, i + 3); scene.add(G.skyline); }
     FX.snow.visible = !!def.snow; FX.clear(); clearMolotov(); U.dynPos.value[2].set(0, -99, 0, 0.01);
     $('mapn').textContent = def.name + ' · ' + def.en + ' · first to ' + LIMIT;
     if (Snd.ctx) Snd.ambient(!!def.indoor);
@@ -1079,7 +1192,7 @@ void main(){
     for (let i = 0; i < 3; i++) vmL[i] += (Math.max(tmpL[i], 0.1) + 0.05 - vmL[i]) * Math.min(1, dt * 8);
     const fk = G.fireK || 0, sd = U.sunDir.value, sc = G.sun;
     const inSun = sc && S.gfx && !G.world.blocked(P.x, P.y + 1.4, P.z, P.x + sd.x * 70, P.y + 1.4 + sd.y * 70, P.z + sd.z * 70) ? 1 : 0; G.sunVis = (G.sunVis || 0) + (inSun - (G.sunVis || 0)) * Math.min(1, dt * 7);
-    const sv = sc ? G.sunVis * 0.9 : 0;
+    const sv = 0; vmMat.uniforms.uAdd.value.set(f0 * 0.5 + fk * 0.5, f0 * 0.38 + fk * 0.22, f0 * 0.2 + fk * 0.06);
     vmMat.uniforms.uLight.value.set(vmL[0] + f0 * 0.5 + fk * 0.55 + (sc ? sc[0] * sv : 0), vmL[1] + f0 * 0.38 + fk * 0.24 + (sc ? sc[1] * sv : 0), vmL[2] + f0 * 0.2 + fk * 0.06 + (sc ? sc[2] * sv : 0));
 
     // viewmodel
@@ -1292,7 +1405,8 @@ void main(){
   }
   function draw() {
     const gl = renderer.getContext(), hq = S.gfx > 0, sun = hq && G.sun;
-    U.uHQ.value = hq ? 1 : 0; U.uTime.value = G.time % 1000; if (sun) U.sunCol.value.set(sun[0], sun[1], sun[2]); else U.sunCol.value.set(0, 0, 0);
+    if (G.skyline) for (const b of G.skyline.userData.beacons) b.material.opacity = (G.time % 2.4) < 1.2 ? 0.9 : 0.12;
+    U.uHQ.value = hq ? 1 : 0; U.uTime.value = G.time % 1000; cam.updateMatrixWorld(); U.eye.value.copy(cam.position); U.camW.value.copy(cam.matrixWorld); if (sun) U.sunCol.value.set(sun[0], sun[1], sun[2]); else U.sunCol.value.set(0, 0, 0);
     FLAME.mat.uniforms.scale.value = rt.height / (2 * Math.tan(cam.fov * DEG / 2));
     if (sun) {      // depth from the moon's point of view
       gl.depthRange(0, 1); scene.overrideMaterial = shadowDepth; renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, shadowCam); scene.overrideMaterial = null;
@@ -1317,7 +1431,7 @@ void main(){
   function watchSpeed(raw) {
     if (!S.gfx || S.gfxLock || G.state !== 'play' || raw > 1) return;      // gaps over a second are a hidden tab, not a slow machine
     slowSum += raw; slowN++;
-    if (slowSum > 4) { if (slowN / slowSum < 36) { S.gfx = 0; saveS(); syncMenu(); feed('GRAPHICS SET TO LOW FOR SPEED · CHANGE IT IN SETTINGS'); } slowSum = slowN = 0; }
+    if (slowSum > 4) { if (slowN / slowSum < 36) { S.gfx = 0; if (!S.res || S.res > 720) { S.res = 720; resize(); } saveS(); syncMenu(); feed('GRAPHICS SET TO LOW FOR SPEED · CHANGE IT IN SETTINGS'); } slowSum = slowN = 0; }
   }
   let last = 0;
   function frame(ms) {
@@ -1383,6 +1497,12 @@ void main(){
     H.bar = $('classbar');
     G.roomWait = !!(window.claude && window.claude.use); setTimeout(() => { G.roomWait = false; syncNet(); }, 12000);
     $('build').textContent = window.PANELKA_BUILD ? 'Build ' + String(window.PANELKA_BUILD).slice(-5) + ' · everyone in a room needs the same build' : '';
+    Assets.loadHD('tex/', (name, T) => {
+      const m = worldMats[name]; if (m && m.uniforms.uHasN) { m.uniforms.map.value = T.tex; m.uniforms.nmap.value = T.nrm; m.uniforms.uHasN.value = 1; }
+      if (name === 'snow') { U.snowMap.value = T.tex; U.snowN.value = T.nrm; }
+      if (name === 'panel') skylineMat.uniforms.map.value = T.tex;
+      G.hdN = (G.hdN || 0) + 1;
+    });
     Net.onChange = syncNet; Net.init(); syncNet(); syncMenu();
   }
 

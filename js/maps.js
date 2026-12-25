@@ -230,11 +230,18 @@ const Maps = (() => {
       this.def = def;
       const m = new MapB(); def.build(m);
       this.lights = m.lights; this.spawns = m.spawns; this.amb = def.amb;
+      // the eight strongest lamps are lit per pixel with their own shadow maps; the rest stay in the vertex bake
+      this.lamps = this.lights.filter(L => L.i > 0).sort((a, b) => b.i * b.r - a.i * a.r).slice(0, 8); for (const L of this.lamps) L.pp = 1;
       // light fixtures
       for (const L of m.lights) {
         const [x, y, z] = L.p, glow = [Math.min(1, L.c[0] * 1.3), Math.min(1, L.c[1] * 1.3), Math.min(1, L.c[2] * 1.3)];
         const dead = L.i <= 0 && !L.flicker;
-        if (L.fx === 'pole') { m.bx(x - 0.07, 0, z - 0.07, x + 0.07, y + 0.2, z + 0.07, 'metal_dark', { nc: 1, cyl: 'y' }); m.bx(x - 0.13, 0, z - 0.13, x + 0.13, 0.9, z + 0.13, 'metal_dark', { nc: 1, cyl: 'y' }); m.bx(x - 0.28, y + 0.08, z - 0.14, x + 0.28, y + 0.2, z + 0.14, 'white', { nc: 1, glow }); }
+        if (L.fx === 'pole') {      // the post stands to one side with the lamp head out on an arm, so the post throws a shadow instead of swallowing the light
+          const sx = x > 0.5 ? -1 : 1, px = x + sx * 0.85, a0 = Math.min(px, x) - 0.05, a1 = Math.max(px, x) + 0.3 * (sx > 0 ? 0 : 0) + 0.05;
+          m.bx(px - 0.07, 0, z - 0.07, px + 0.07, y + 0.42, z + 0.07, 'metal_dark', { nc: 1, cyl: 'y' }); m.bx(px - 0.13, 0, z - 0.13, px + 0.13, 0.9, z + 0.13, 'metal_dark', { nc: 1, cyl: 'y' });
+          m.bx(a0, y + 0.3, z - 0.04, a1, y + 0.38, z + 0.04, 'metal_dark', { nc: 1, cyl: 'x' });
+          m.bx(x - 0.3, y + 0.2, z - 0.16, x + 0.3, y + 0.3, z + 0.16, 'metal_dark', { nc: 1 }); m.bx(x - 0.26, y + 0.1, z - 0.12, x + 0.26, y + 0.2, z + 0.12, 'white', { nc: 1, glow });
+        }
         else if (L.fx === 'bulb') m.bx(x - 0.1, y - 0.02, z - 0.1, x + 0.1, y + 0.14, z + 0.1, 'white', { nc: 1, glow });
         else if (L.fx === 'tube') m.bx(x - 0.65, y + 0.06, z - 0.07, x + 0.65, y + 0.16, z + 0.07, 'white', { nc: 1, glow: dead ? [0.1, 0.1, 0.1] : glow, flick: !!L.flicker });
       }
@@ -284,18 +291,18 @@ const Maps = (() => {
     }
 
     /* ---- lighting ---- */
-    // returns [r, g, b, dx, dy, dz]: the light, and the direction most of it comes from scaled by how directional it is
+    // returns [r, g, b, sky, ar, ag, ab, ao]: all light for the flat renderer, whether the point sees the sky, then the
+    // ambient share (plus any lamp too weak to earn a shadow map) and corner occlusion for the per pixel renderer
     bake(px, py, pz, nx, ny, nz) {
       const A = this.amb, ox = px + nx * 0.06, oy = py + ny * 0.06, oz = pz + nz * 0.06;
-      // corner darkening: short rays over the hemisphere, the more that hit something the less sky this point sees
       let tx, ty, tz; if (Math.abs(ny) < 0.9) { const q = Math.hypot(nx, nz) || 1; tx = nz / q; ty = 0; tz = -nx / q; } else { tx = 1; ty = 0; tz = 0; }
       const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx; let hit = 0;
       for (let q = 0; q < AO_N; q++) {
         const D = AO_DIRS[q], dx = nx * D[2] + tx * D[0] + bx * D[1], dy = ny * D[2] + ty * D[0] + by * D[1], dz = nz * D[2] + tz * D[0] + bz * D[1];
         if (this.blocked(ox, oy, oz, ox + dx * 1.3, oy + dy * 1.3, oz + dz * 1.3, true)) hit++;
       }
-      const ao = 1 - hit / AO_N * 0.78, k = (0.8 + 0.2 * ny) * ao; let r = A[0] * k, g = A[1] * k, b = A[2] * k;
-      let lum = r * 0.3 + g * 0.59 + b * 0.11, ddx = 0, ddy = 0, ddz = 0; const sk = 0.55 + 0.45 * ao;
+      const ao = 1 - hit / AO_N * 0.78, k = (0.8 + 0.2 * ny) * ao; let r = A[0] * k, g = A[1] * k, b = A[2] * k, ar = r, ag = g, ab = b; const sk = 0.55 + 0.45 * ao;
+      const sky = ny > 0.3 && !this.blocked(ox, oy, oz, ox + 0.3, oy + 45, oz + 0.2, true) ? 1 : 0;
       for (const L of this.lights) {
         if (L.i <= 0) continue;
         const dx = L.p[0] - ox, dy = L.p[1] - oy, dz = L.p[2] - oz, d2 = dx * dx + dy * dy + dz * dz;
@@ -304,9 +311,9 @@ const Maps = (() => {
         if (ndl <= 0.02 || this.blocked(ox, oy, oz, L.p[0], L.p[1], L.p[2], true)) continue;
         let att = 1 - d / L.r; att *= att; const w = L.i * att * (ndl * 0.85 + 0.15) * sk;
         r += L.c[0] * w; g += L.c[1] * w; b += L.c[2] * w;
-        const lw = (L.c[0] * 0.3 + L.c[1] * 0.59 + L.c[2] * 0.11) * w; lum += lw; ddx += dx / d * lw; ddy += dy / d * lw; ddz += dz / d * lw;
+        if (!L.pp) { ar += L.c[0] * w; ag += L.c[1] * w; ab += L.c[2] * w; }
       }
-      return [r, g, b, ddx / lum, ddy / lum, ddz / lum];
+      return [r, g, b, sky, ar, ag, ab, ao];
     }
     // light arriving at a point, for guns and players
     lightAt(x, y, z, out) {
@@ -364,7 +371,7 @@ const Maps = (() => {
             else { U = P[0] / T.tile[0]; V = P[2] / T.tile[1]; }
             G.u.push(U, V);
             const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], nrm[0], nrm[1], nrm[2]);
-            G.b.push(L[0], L[1], L[2]); G.d.push(L[3] || 0, L[4] || 0, L[5] || 0);
+            G.b.push(L[0], L[1], L[2], L[3] === undefined ? 1 : L[3]); if (L.length > 4) G.d.push(L[4], L[5], L[6], L[7]); else G.d.push(L[0], L[1], L[2], 1);
           }
           const flip = a === 2 ? s < 0 : s > 0, W = nu + 1;
           for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
@@ -380,8 +387,8 @@ const Maps = (() => {
         g.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3));
         g.setAttribute('normal', new THREE.Float32BufferAttribute(G.n, 3));
         g.setAttribute('uv', new THREE.Float32BufferAttribute(G.u, 2));
-        g.setAttribute('bake', new THREE.Float32BufferAttribute(G.b, 3));
-        g.setAttribute('bdir', new THREE.Float32BufferAttribute(G.d, 3));
+        g.setAttribute('bake', new THREE.Float32BufferAttribute(G.b, 4));
+        g.setAttribute('bamb', new THREE.Float32BufferAttribute(G.d, 4));
         g.setIndex(G.i); verts += G.p.length / 3;
         const mesh = new THREE.Mesh(g, matFor(n)); mesh.frustumCulled = false; mesh.userData.tex = n; root.add(mesh);
       }
@@ -393,7 +400,7 @@ const Maps = (() => {
     prismMesh(b, grp) {
       const { axis, a0, a1, pts } = b.prism, ax = axis === 'x' ? 0 : 2, ux = ax === 0 ? 2 : 0, T = Assets.tex(b.tex), G = grp(b.tex), n = pts.length;
       let cu = 0, cy = 0; for (const q of pts) { cu += q[0] / n; cy += q[1] / n; }
-      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); G.d.push(L[3] || 0, L[4] || 0, L[5] || 0); };
+      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2], L[3] === undefined ? 1 : L[3]); if (L.length > 4) G.d.push(L[4], L[5], L[6], L[7]); else G.d.push(L[0], L[1], L[2], 1); };
       const nl = Math.max(1, Math.min(48, Math.ceil((a1 - a0) / CELL))); let per = 0;
       for (let i = 0; i < n; i++) {
         const p = pts[i], q = pts[(i + 1) % n], du = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(du, dy) || 1e-6;
@@ -420,7 +427,7 @@ const Maps = (() => {
       const a = 'xyz'.indexOf(b.cyl), p = (a + 1) % 3, q = (a + 2) % 3, n = size[p] < 0.3 ? 12 : 24;
       const cp = (b.min[p] + b.max[p]) / 2, cq = (b.min[q] + b.max[q]) / 2, rp = size[p] / 2, rq = size[q] / 2;
       const T = Assets.tex(b.tex), G = grp(b.tex), nl = Math.max(1, Math.min(48, Math.ceil(size[a] / CELL))), base = G.p.length / 3, circ = Math.PI * (rp + rq);
-      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2]); G.d.push(L[3] || 0, L[4] || 0, L[5] || 0); };
+      const put = (P, N, U, V) => { G.p.push(P[0], P[1], P[2]); G.n.push(N[0], N[1], N[2]); G.u.push(U, V); const L = b.glow ? b.glow : this.bake(P[0], P[1], P[2], N[0], N[1], N[2]); G.b.push(L[0], L[1], L[2], L[3] === undefined ? 1 : L[3]); if (L.length > 4) G.d.push(L[4], L[5], L[6], L[7]); else G.d.push(L[0], L[1], L[2], 1); };
       for (let j = 0; j <= nl; j++) for (let i = 0; i <= n; i++) {
         const th = i / n * Math.PI * 2, P = [0, 0, 0], N = [0, 0, 0];
         P[a] = b.min[a] + size[a] * j / nl; P[p] = cp + rp * Math.cos(th); P[q] = cq + rq * Math.sin(th); N[p] = Math.cos(th); N[q] = Math.sin(th);
